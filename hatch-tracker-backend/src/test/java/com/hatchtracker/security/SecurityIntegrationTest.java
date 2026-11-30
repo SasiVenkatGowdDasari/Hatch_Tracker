@@ -101,7 +101,12 @@ class SecurityIntegrationTest {
 
             return mock(AdminUserRepository.class);
         }
-
+@org.springframework.context.annotation.Bean
+public com.hatchtracker.repository.PushDeviceRepository pushDeviceRepository() {
+    return org.mockito.Mockito.mock(
+        com.hatchtracker.repository.PushDeviceRepository.class
+    );
+}
 
         @Bean
         AdminPasswordService adminPasswordService() {
