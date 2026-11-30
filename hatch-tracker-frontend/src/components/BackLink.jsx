@@ -1,0 +1,2 @@
+import {Link,useLocation,useNavigate} from "react-router-dom";
+export default function BackLink({fallback,children,...props}){const location=useLocation(),navigate=useNavigate();const origin=location.state?.origin;const safe=typeof origin==="string"&&/^\/(?:dashboard|profile(?:\/(?:payments|batches|admins))?|customers(?:\/\d+(?:\/batches\/\d+)?)?)(?:\?[^#]*)?$/.test(origin);return <Link {...props} to={safe?origin:fallback} onClick={e=>{if(safe&&location.state?.originKey&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey){e.preventDefault();navigate(-1);}}}>{children}</Link>;}

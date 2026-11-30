@@ -1,0 +1,39 @@
+
+{
+    "properties": [
+        {
+            "name": "app.admin.name",
+            "type": "java.lang.String",
+            "description": "Initial administrator name.",
+            "defaultValue": "Administrator"
+        },
+        {
+            "name": "app.admin.mobile",
+            "type": "java.lang.String",
+            "description": "Initial administrator mobile number."
+        },
+        {
+            "name": "app.admin.password",
+            "type": "java.lang.String",
+            "description": "Initial administrator password supplied through an environment variable."
+        },
+        {
+            "name": "app.security.max-account-attempts",
+            "type": "java.lang.Integer",
+            "description": "Maximum login attempts per mobile number in one window.",
+            "defaultValue": 5
+        },
+        {
+            "name": "app.security.max-ip-attempts",
+            "type": "java.lang.Integer",
+            "description": "Maximum login requests per IP address in one window.",
+            "defaultValue": 20
+        },
+        {
+            "name": "app.security.login-window-minutes",
+            "type": "java.lang.Long",
+            "description": "Duration of the login rate limit window in minutes.",
+            "defaultValue": 15
+        }
+    ]
+}

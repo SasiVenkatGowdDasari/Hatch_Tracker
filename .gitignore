@@ -1,0 +1,64 @@
+﻿# Frontend dependencies and builds
+**/node_modules/
+**/dist/
+**/build/
+**/.vite/
+**/coverage/
+
+# Backend build files
+**/target/
+**/*.class
+
+# Environment variables and credentials
+**/.env
+**/.env.*
+**/credentials.xml
+**/credentials.json
+**/secrets/
+**/*.pem
+**/*.key
+**/*.p12
+**/*.jks
+**/*.pfx
+**/*private-key*
+**/*secret-key*
+
+# Database backups and exports
+**/*backup*.sql
+**/*dump*.sql
+**/*.sql.gz
+**/backups/
+**/*.dump
+
+# Logs and temporary files
+**/*.log
+**/logs/
+**/*.tmp
+**/*.bak
+
+# IDE configuration
+**/.vscode/
+**/.idea/
+**/.classpath
+**/.project
+**/.settings/
+
+# Operating system files
+**/Thumbs.db
+**/.DS_Store
+
+# Archives
+**/*.zip
+**/*.rar
+**/*.7z
+
+# Hosting-generated files
+**/.vercel/
+**/.wrangler/
+**/.render/
+
+# Uploaded media
+**/uploads/
+**/*.mp4
+**/*.mov
+**/*.webm

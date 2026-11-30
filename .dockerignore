@@ -1,0 +1,11 @@
+**/node_modules
+**/target
+**/dist
+**/.git
+**/.env*
+**/*.pem
+**/*.key
+**/*.p12
+**/*.jks
+**/*.log
+**/*backup*.sql
