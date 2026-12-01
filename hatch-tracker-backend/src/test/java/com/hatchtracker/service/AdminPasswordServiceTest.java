@@ -517,6 +517,7 @@ class AdminPasswordServiceTest {
     // 17. AUDIT AFTER TRANSACTION COMMIT
     // ==========================================
 
+    @SuppressWarnings("null")
     @Test
     void shouldAuditAfterTransactionCommit() {
 
