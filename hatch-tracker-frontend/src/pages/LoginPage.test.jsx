@@ -1768,6 +1768,9 @@ describe("LoginPage navigation", () => {
             })
         );
 
+        expect(screen.getByRole("dialog", {name: "Discard changes?"})).toBeInTheDocument();
+        await user.click(screen.getByRole("button", {name: "Discard changes", exact: true}));
+
         expect(
             screen.queryByRole("dialog", {
                 name: "Administrator Login"

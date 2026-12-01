@@ -163,9 +163,10 @@ async function waitForDashboard() {
 
     await screen.findByRole("heading", {
 
-        name: `Welcome, ${MOCK_ADMIN.name}`
+        name: "Welcome", exact: true
 
     });
+    await screen.findByRole("progressbar", {name: "Occupied incubator slots"});
 
     expectLocation("/dashboard");
 
@@ -438,7 +439,7 @@ describe("Authentication integration: startup", () => {
 
             await screen.findByRole("link", {
 
-                name: "Administrator Login"
+                name: "Admin Login"
 
             })
 
@@ -549,7 +550,7 @@ describe("Authentication integration: login", () => {
 
             await screen.findByRole("link", {
 
-                name: "Administrator Login"
+                name: "Admin Login"
 
             })
 
@@ -820,7 +821,7 @@ describe("Authentication integration: navigation", () => {
 
         expect(
 
-            screen.queryByText(/Monthly Payment Overview/i)
+            screen.queryByText(/Payment overview/i)
 
         ).not.toBeInTheDocument();
 

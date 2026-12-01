@@ -138,3 +138,9 @@ if (typeof window.matchMedia !== "function") {
         })
     });
 }
+// jsdom does not implement browser scrolling.
+Object.defineProperty(window, "scrollTo", {
+    configurable: true,
+    writable: true,
+    value: () => undefined,
+});

@@ -1,5 +1,5 @@
 
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 
 import {
     render,
@@ -16,7 +16,23 @@ import {
 } from "react-router-dom";
 
 import AdminLayout from "./AdminLayout";
+// Isolate authentication for layout unit tests.
+vi.mock("../hooks/useAuth", () => ({
+    default: () => ({
+        admin: {
+            id: 1,
+            name: "Test Administrator",
+            mobileNumber: "9000000001",
+            role: "OWNER",
+            enabled: true
+        }
+    })
+}));
 
+// Prevent real push registration during layout tests.
+vi.mock("../services/pushAccount", () => ({
+    connectPush: vi.fn().mockResolvedValue(undefined)
+}));
 
 function renderLayout(path = "/dashboard") {
 

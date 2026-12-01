@@ -1765,6 +1765,9 @@ describe("ChangePasswordModal rate limiting", () => {
 
         await user.click(getCloseButton());
 
+        expect(screen.getByRole("dialog", {name: "Discard changes?"})).toBeInTheDocument();
+        await user.click(screen.getByRole("button", {name: "Discard changes", exact: true}));
+
         expect(onClose)
             .toHaveBeenCalledTimes(1);
 
@@ -2196,6 +2199,9 @@ describe("ChangePasswordModal closing", () => {
 
         await user.click(getCloseButton());
 
+        expect(screen.getByRole("dialog", {name: "Discard changes?"})).toBeInTheDocument();
+        await user.click(screen.getByRole("button", {name: "Discard changes", exact: true}));
+
         expectPasswordsCleared();
 
     });
@@ -2215,6 +2221,10 @@ describe("ChangePasswordModal closing", () => {
                 cancelable: true
             })
         );
+
+        expect(screen.getByRole("dialog", {name: "Discard changes?"})).toBeInTheDocument();
+        expect(onClose).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole("button", {name: "Discard changes", exact: true}));
 
         expect(onClose)
             .toHaveBeenCalledTimes(1);

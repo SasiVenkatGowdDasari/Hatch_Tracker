@@ -1,5 +1,7 @@
+import { server } from "../test/mocks/server";
+import { http, HttpResponse } from "msw";
 
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 import { screen, fireEvent, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
@@ -14,6 +16,10 @@ import {
 
 
 vi.mock("../services/paymentService",()=>({getPaymentOverview:vi.fn(async()=>({year:2026,month:11,receivedEggs:0,collections:0,paid:0,pending:0}))}));
+
+beforeEach(() => {
+    server.use(http.get("/api/push/preferences", () => HttpResponse.json({"preferences":{"notificationsEnabled":true,"reminderTime":"08:00:00","candling":true,"hatching":true,"delivery":true,"overdue":true},"nextScheduledAt":null})));
+});
 
 function renderProfile(overrides = {}) {
 
@@ -108,24 +114,15 @@ describe("ProfilePage administrator information", () => {
         renderProfile();
 
         expect(
-            screen.getByText("ADMIN", {
-                exact: true
-            })
+            screen.getByText("Administrator", {exact: true, selector: "p"})
         ).toBeInTheDocument();
 
     });
 
 
-    it("renders the administrator description", () => {
-
-        renderProfile();
-
-        expect(
-            screen.getByText(
-                "Hatch_Tracker Administrator"
-            )
-        ).toBeInTheDocument();
-
+    it("renders the owner role", () => {
+        renderProfile({admin: {...TEST_ADMIN, role: "OWNER"}});
+        expect(screen.getByText("Owner", {exact: true, selector: "p"})).toBeInTheDocument();
     });
 
 
@@ -162,9 +159,7 @@ describe("ProfilePage administrator information", () => {
         ).toBeInTheDocument();
 
         expect(
-            screen.getByText("ADMIN", {
-                exact: true
-            })
+            screen.getByText("Administrator", {exact: true, selector: "p"})
         ).toBeInTheDocument();
 
     });
@@ -235,24 +230,22 @@ describe("ProfilePage business management", () => {
         }
     );
 
-    it.each([
-        "View monthly collections and pending payments.",
-        "Register a customer and create an egg batch.",
-        "Edit customer, batch, payment and delivery records."
-    ])(
-        "renders feature description: %s",
-        description => {
-            renderProfile();
-
-            expect(
-                screen.getByText(description)
-            ).toBeInTheDocument();
-        }
-    );
+    it("provides batch register navigation", () => {
+        renderProfile();
+        expect(screen.getByRole("link", {name: "Batch register"})).toHaveAttribute("href", "/profile/batches");
+    });
+    it("allows OWNER to access administrator management", () => {
+        renderProfile({admin: {...TEST_ADMIN, role: "OWNER"}});
+        expect(screen.getByRole("link", {name: "Manage Admins"})).toHaveAttribute("href", "/profile/admins");
+    });
+    it("hides administrator management from regular ADMIN", () => {
+        renderProfile();
+        expect(screen.queryByRole("link", {name: "Manage Admins"})).not.toBeInTheDocument();
+    });
 
     it("renders the monthly summary heading", () => {
         renderProfile();
-        expect(screen.getByRole("heading", {name:"Monthly Payment Overview"})).toBeInTheDocument();
+        expect(screen.getByRole("heading", {name: "Payment overview"})).toBeInTheDocument();
     });
 
 });
@@ -446,7 +439,7 @@ describe("ProfilePage logout confirmation", () => {
 
         expect(
             within(getLogoutDialog())
-                .getByText("Are you sure?")
+                .getByRole("heading", {name: "Sign out of Hatch_Tracker?"})
         ).toBeInTheDocument();
 
         expect(

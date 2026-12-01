@@ -199,6 +199,92 @@ export function createAuthBackend({
 
     const handlers = [
 
+        http.get("/api/payments/overview", ({ request }) => {
+            trackRequest(request);
+            if (!validSession()) return unauthorized();
+            return json({"year":2026,"month":11,"receivedEggs":0,"collections":0,"paid":0,"pending":0});
+        }),
+
+        // ==========================================
+        // PUBLIC HATCHING HISTORY
+        // ==========================================
+
+        http.get("/api/public/history", () => {
+
+            return json({
+                results: []
+            });
+
+        }),
+
+        // ==========================================
+        // AUTHENTICATED DASHBOARD
+        // ==========================================
+
+        http.get("/api/dashboard", () => {
+
+            if (!validSession()) {
+                return unauthorized();
+            }
+
+            return json({
+                today: "2026-11-26",
+
+                capacity: {
+                    maximum: 2000,
+                    occupied: 40,
+                    available: 1960
+                },
+
+                totalCustomers: 1,
+                activeBatches: 1,
+                pendingStart: 0,
+
+                reminders: []
+            });
+
+        }),
+
+        // ==========================================
+        // ADMINISTRATOR BATCH LIST
+        // ==========================================
+
+        http.get("/api/batches", () => {
+
+            if (!validSession()) {
+                return unauthorized();
+            }
+
+            return json([]);
+
+        }),
+
+        // ==========================================
+        // NOTIFICATION PREFERENCES
+        // ==========================================
+
+        http.get("/api/push/preferences", () => {
+
+            if (!validSession()) {
+                return unauthorized();
+            }
+
+            return json({
+
+                preferences: {
+                    notificationsEnabled: true,
+                    reminderTime: "08:00:00",
+                    candling: true,
+                    hatching: true,
+                    delivery: true,
+                    overdue: true
+                },
+
+                nextScheduledAt: null
+
+            });
+
+        }),
 
         // --------------------------------------
         // GET CSRF TOKEN
