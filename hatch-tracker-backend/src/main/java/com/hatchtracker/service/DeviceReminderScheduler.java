@@ -3,7 +3,6 @@ import com.hatchtracker.entity.PushDevice;
 import com.hatchtracker.repository.*;
 import java.time.*;
 import java.util.*;
-import java.nio.charset.StandardCharsets;
 import java.security.Security;
 import nl.martijndwars.webpush.*;
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
@@ -55,13 +54,10 @@ public class DeviceReminderScheduler {
    final PushDevice current=d;
    var reminders=business.dashboard().reminders().stream().filter(r->eligible(current,r)).toList();
    if(reminders.isEmpty()){finish(id,"SKIPPED");return;}
-   long candle=reminders.stream().filter(r->r.action().equals("CANDLE")).count();
-   long hatch=reminders.stream().filter(r->r.action().equals("HATCH")).count();
-   long delivery=reminders.size()-candle-hatch;
-   String body="Pending batches: "+candle+" candling, "+hatch+" hatching, "+delivery+" delivery/clearance. Open dashboard for current details.";
+   byte[] payload=ReminderNotificationPayload.reminders(reminders);
    if(Security.getProvider("BC")==null)Security.addProvider(new BouncyCastleProvider());
    var service=new PushService(pub,priv,subject);
-   var response=service.send(new Notification(d.endpoint,d.p256dh,d.auth,("{\"title\":\"Hatch Tracker reminders\",\"body\":\""+body+"\"}").getBytes(StandardCharsets.UTF_8)));
+   var response=service.send(new Notification(d.endpoint,d.p256dh,d.auth,payload));
    int code=response.getStatusLine().getStatusCode();
    if(code>=200&&code<300)finish(id,"ACCEPTED");
    else if(code==404||code==410){devices.deleteById(deviceId);finish(id,"EXPIRED");}
