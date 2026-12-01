@@ -83,7 +83,14 @@ export default function Modal({
         setConfirming(false);
         closing.current = true;
         dialogRef.current.dataset.closing = "true";
-        timer.current = setTimeout(onClose, window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 160);
+        const reducedMotion =
+            window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false;
+
+        if (reducedMotion) {
+            onClose();
+        } else {
+            timer.current = setTimeout(onClose, 160);
+        }
     }
 
 

@@ -283,7 +283,7 @@ async function openLogout() {
 
         screen.getByRole("button", {
 
-            name: /Sign Out End your current administrator session/i
+            name: "Sign Out"
 
         })
 

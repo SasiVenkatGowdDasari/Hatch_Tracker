@@ -1,7 +1,8 @@
 import useReturnState from "../hooks/useReturnState";
 import OriginLink from "../components/OriginLink";
 import Skeleton from "../components/ui/Skeleton";
-import DeliveryPhoto,{PhotoInput,uploadDeliveryPhoto} from "../components/DeliveryPhoto";
+import DeliveryPhoto,{PhotoInput} from "../components/DeliveryPhoto";
+import {uploadDeliveryPhoto} from "../services/deliveryPhotoService";
 import FeedbackPlayer from "../components/FeedbackPlayer";
 import { useEffect, useState } from "react";
 import { Link, useParams, useNavigate, useSearchParams, useLocation } from "react-router-dom";

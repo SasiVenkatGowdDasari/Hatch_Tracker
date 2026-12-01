@@ -118,3 +118,23 @@ if (
     }
 
 }
+
+// Provide browser media-query support in jsdom.
+if (typeof window.matchMedia !== "function") {
+    Object.defineProperty(window, "matchMedia", {
+        configurable: true,
+        writable: true,
+        value: (query) => ({
+            matches: query === "(prefers-reduced-motion: reduce)",
+            media: query,
+            onchange: null,
+            addListener() {},
+            removeListener() {},
+            addEventListener() {},
+            removeEventListener() {},
+            dispatchEvent() {
+                return true;
+            }
+        })
+    });
+}

@@ -35,7 +35,7 @@ function renderProfile(overrides = {}) {
 function getLogoutMenu() {
 
     return screen.getByRole("button", {
-        name: /Sign Out End your current administrator session/i
+        name: "Sign Out"
     });
 
 }
@@ -209,7 +209,7 @@ describe("ProfilePage business management", () => {
 
         expect(
             screen.getByRole("heading", {
-                name: "Business Management"
+                name: "Business"
             })
         ).toBeInTheDocument();
     });

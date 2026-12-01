@@ -253,7 +253,7 @@ describe("Automatic session expiration", () => {
             // has completed and the admin layout is visible.
 
             await screen.findByRole("link", {
-                name: /profile/i
+                name: "Open administrator profile"
             });
 
             mockUnauthorizedBusinessRequest();
