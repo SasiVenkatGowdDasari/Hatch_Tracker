@@ -1,3 +1,4 @@
+import {BackupPanel} from "../components/UpgradeForms";
 import NotificationSettings from "../components/NotificationSettings";
 import InstallApp from "../components/InstallApp";
 
@@ -191,7 +192,7 @@ export default function ProfilePage() {
 
                     <div className="divide-y divide-slate-100">
 
-                        {admin?.role === "OWNER" && <ProfileMenuItem icon={ShieldCheck} title="Manage Admins" to="/profile/admins" />}
+                        {admin?.role === "OWNER" && <ProfileMenuItem icon={ShieldCheck} title="Manage Admins" to="/profile/admins" />}{admin?.role === "OWNER" && <BackupPanel/>}
 
                         <ProfileMenuItem
                             icon={LockKeyhole}

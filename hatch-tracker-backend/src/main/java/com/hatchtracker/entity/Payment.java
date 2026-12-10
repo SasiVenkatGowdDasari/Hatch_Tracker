@@ -71,7 +71,7 @@ public class Payment {
     // Total Amount
 
     @NotNull
-    @DecimalMin("0.01")
+    @DecimalMin("0.00")
     @Column(
         name = "total_amount",
         precision = 15,
@@ -79,6 +79,49 @@ public class Payment {
         nullable = false
     )
     private BigDecimal totalAmount;
+    @Column(name="waived_amount", precision=15, scale=2, nullable=false)
+    private BigDecimal waivedAmount=BigDecimal.ZERO.setScale(2);
+    public BigDecimal getWaivedAmount(){return waivedAmount;}
+    public boolean isSettled(){return paymentStatus==PaymentStatus.WAIVED || (paymentStatus==PaymentStatus.PAID && paidDate!=null);}
+    private static void validRate(int rate){if(rate<1 || rate>100000) throw new IllegalArgumentException("Price must be 1 to 100000 whole rupees per egg.");}
+    private void validDate(LocalDate date){if(date==null || date.isBefore(billingDate) || date.isAfter(LocalDate.now(java.time.ZoneId.of("Asia/Kolkata")))) throw new IllegalArgumentException("Invalid payment date.");}
+    private static void whole(BigDecimal value){if(value==null || value.signum()<0 || value.stripTrailingZeros().scale()>0) throw new IllegalArgumentException("Enter a non-negative whole rupee amount.");}
+    // Owner-only service must check authorization and record an audit snapshot.
+    public void correct(int rate, PaymentStatus target, BigDecimal amount, LocalDate date){
+        validRate(rate); whole(amount);
+        if(target==null) throw new IllegalArgumentException("Payment status is required.");
+        BigDecimal gross=BigDecimal.valueOf(rate).multiply(BigDecimal.valueOf(batch.getTotalEggs())).setScale(2);
+        if(amount.compareTo(gross)>0 || ((target==PaymentStatus.PENDING || target==PaymentStatus.WAIVED) && amount.signum()!=0) || (target==PaymentStatus.PAID && amount.compareTo(gross)!=0) || (target==PaymentStatus.PARTIAL && (amount.signum()<=0 || amount.compareTo(gross)>=0))) throw new IllegalArgumentException("Amount does not match selected status.");
+        if(amount.signum()>0) validDate(date);
+        // An entry correction replaces the effective ledger. The audit keeps the original ledger.
+        receipts.clear();
+        pricePerEgg=BigDecimal.valueOf(rate).setScale(2);
+        waivedAmount=target==PaymentStatus.WAIVED?gross:BigDecimal.ZERO.setScale(2);
+        totalAmount=gross.subtract(waivedAmount);
+        if(amount.signum()>0) receipts.add(new Receipt(amount,date));
+        paymentStatus=target; paidDate=target==PaymentStatus.PAID?date:null;
+    }
+    public void refund(BigDecimal amount, LocalDate date){
+        whole(amount); validDate(date);
+        if(amount.signum()==0 || amount.compareTo(getReceivedAmount())>0) throw new IllegalArgumentException("Refund must not exceed net collected amount.");
+        var old=getReceipts();
+        if(old.stream().anyMatch(r->date.isBefore(r.getDate()))) throw new IllegalArgumentException("Refund cannot precede a recorded collection.");
+        if(receipts.isEmpty()) receipts.addAll(old);
+        receipts.add(new Receipt(amount,date,"REFUND"));
+        BigDecimal net=getReceivedAmount();
+        paidDate=null; paymentStatus=net.signum()==0?PaymentStatus.PENDING:PaymentStatus.PARTIAL;
+    }
+    public void waiveAfterRefund(int rate){
+        validRate(rate);
+        if(getReceivedAmount().signum()!=0) throw new IllegalArgumentException("Record actual refunds before waiving collected money, or use an entry correction for an error.");
+        pricePerEgg=BigDecimal.valueOf(rate).setScale(2);
+        waivedAmount=pricePerEgg.multiply(BigDecimal.valueOf(batch.getTotalEggs())).setScale(2);
+        totalAmount=BigDecimal.ZERO.setScale(2); paymentStatus=PaymentStatus.WAIVED; paidDate=null;
+    }
+    public void correctBillingDate(LocalDate date){
+        if(date==null || date.isAfter(LocalDate.now(java.time.ZoneId.of("Asia/Kolkata"))) || getReceipts().stream().anyMatch(r->r.getDate().isBefore(date))) throw new IllegalArgumentException("Received date conflicts with recorded payments.");
+        billingDate=date;
+    }
 
 
     // Payment Status
@@ -99,8 +142,7 @@ public class Payment {
     @NotNull
     @Column(
         name = "billing_date",
-        nullable = false,
-        updatable = false
+        nullable = false
     )
     private LocalDate billingDate;
 
@@ -175,9 +217,7 @@ public class Payment {
 
 
     public void changePricePerEgg(int rate) {
-        if (rate != 25 && rate != 30) {
-            throw new IllegalArgumentException("Price per egg must be 25 or 30.");
-        }
+        validRate(rate);
         BigDecimal selected = BigDecimal.valueOf(rate).setScale(2);
         if (selected.compareTo(pricePerEgg) == 0) return;
         if (paymentStatus != PaymentStatus.PENDING) {
@@ -198,9 +238,13 @@ public class Payment {
         private BigDecimal amount;
         @Column(name="collection_date", nullable=false)
         private LocalDate date;
+        @Column(name="entry_type", length=16, nullable=false)
+        private String entryType="COLLECTION";
         protected Receipt() {}
         public Receipt(BigDecimal amount, LocalDate date) { this.amount=amount; this.date=date; }
-        public BigDecimal getAmount(){return amount;}
+        public Receipt(BigDecimal amount, LocalDate date,String type){this(amount,date);this.entryType=type;}
+        public BigDecimal getAmount(){return "REFUND".equals(entryType)?amount.negate():amount;}
+        public String getEntryType(){return entryType;}
         public LocalDate getDate(){return date;}
     }
     public java.util.List<Receipt> getReceipts() {
@@ -211,7 +255,7 @@ public class Payment {
     public BigDecimal getReceivedAmount(){return getReceipts().stream().map(Receipt::getAmount).reduce(BigDecimal.ZERO,BigDecimal::add);}
     public BigDecimal getRemainingAmount(){return totalAmount.subtract(getReceivedAmount());}
     public void collect(BigDecimal amount, LocalDate date, boolean full) {
-        if(paymentStatus==PaymentStatus.PAID) throw new IllegalArgumentException("Payment already locked.");
+        if(isSettled()) throw new IllegalArgumentException("Payment already settled.");
         if(date==null || date.isBefore(billingDate) || date.isAfter(LocalDate.now(java.time.ZoneId.of("Asia/Kolkata")))) throw new IllegalArgumentException("Invalid collection date.");
         if(amount==null || amount.stripTrailingZeros().scale()>0 || amount.signum()<=0) throw new IllegalArgumentException("Payment amount must be a positive whole number of rupees.");
         if(amount.compareTo(getRemainingAmount())>0) throw new IllegalArgumentException("Payment amount cannot exceed remaining balance: " + getRemainingAmount());
@@ -244,6 +288,7 @@ public class Payment {
             );
         }
 
+        if(paymentStatus==PaymentStatus.WAIVED) throw new IllegalArgumentException("Owner must reverse the waiver first.");
         if(paymentStatus!=PaymentStatus.PAID) collect(getRemainingAmount(),paidDate,true);
     }
 
@@ -260,7 +305,7 @@ public class Payment {
 
     public void recalculateTotalAmount() {
 
-        if (paymentStatus == PaymentStatus.PAID) {
+        if (isSettled() || getReceivedAmount().signum()!=0) {
             throw new IllegalStateException(
                 "Paid bill cannot be recalculated directly"
             );
@@ -305,13 +350,14 @@ public class Payment {
         }
 
         if (totalAmount == null ||
-            totalAmount.signum() <= 0) {
+            totalAmount.signum() < 0) {
 
             throw new IllegalStateException(
                 "Invalid total amount"
             );
         }
 
+        if (waivedAmount==null || waivedAmount.signum()<0 || (paymentStatus==PaymentStatus.WAIVED ? (totalAmount.signum()!=0 || waivedAmount.signum()==0 || getReceivedAmount().signum()!=0 || paidDate!=null) : (totalAmount.signum()<=0 || waivedAmount.signum()!=0))) throw new IllegalStateException("Inconsistent payment waiver.");
         if (paymentStatus == null) {
             throw new IllegalStateException(
                 "Payment status is required"

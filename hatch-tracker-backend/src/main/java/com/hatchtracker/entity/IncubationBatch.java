@@ -60,7 +60,7 @@ public class IncubationBatch {
         name = "batch_code",
         nullable = false,
         unique = true,
-        length = 20
+        length = 128
     )
     private String batchCode;
 
@@ -267,6 +267,13 @@ public class IncubationBatch {
 
     public void finalizePendingCode(String code) {
         if(status != BatchStatus.RECEIVED || !batchCode.startsWith("PENDING-")) throw new IllegalStateException("Batch code is already final");
+        this.batchCode=code;
+    }
+
+    /** Called only by the date-correction service under the capacity lock. */
+    public void correctStartedCode(String code) {
+        if(status == BatchStatus.RECEIVED || code == null || code.isBlank() || code.length()>128 || code.startsWith("PENDING-"))
+            throw new IllegalArgumentException("Invalid corrected batch code.");
         this.batchCode=code;
     }
 

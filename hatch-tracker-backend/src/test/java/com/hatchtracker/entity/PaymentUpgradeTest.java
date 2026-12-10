@@ -1,0 +1,17 @@
+package com.hatchtracker.entity;
+import com.hatchtracker.enums.PaymentStatus;
+import java.math.BigDecimal;
+import java.time.*;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+class PaymentUpgradeTest {
+ private final LocalDate today=LocalDate.now(ZoneId.of("Asia/Kolkata"));
+ private Payment bill(int eggs){return new Payment(new IncubationBatch(new Customer("Sai Venkat","9876543210","Test village"),"VS - 01/01/26",eggs,today.minusDays(2)),today.minusDays(2));}
+ private void money(int n,BigDecimal v){assertEquals(0,BigDecimal.valueOf(n).compareTo(v));}
+ @Test void customRateIsPerBatch(){var a=bill(10);var b=bill(10);a.changePricePerEgg(10);b.changePricePerEgg(25);money(100,a.getTotalAmount());money(250,b.getTotalAmount());}
+ @Test void waiverIsNotIncome(){var a=bill(10);a.waiveAfterRefund(30);assertEquals(PaymentStatus.WAIVED,a.getPaymentStatus());assertTrue(a.isSettled());money(0,a.getTotalAmount());money(300,a.getWaivedAmount());money(0,a.getReceivedAmount());money(0,a.getRemainingAmount());assertThrows(IllegalArgumentException.class,()->a.collect(BigDecimal.ONE,today,false));}
+ @Test void correctionAfterPaid(){var a=bill(10);a.markAsPaid(today);a.correct(10,PaymentStatus.PARTIAL,BigDecimal.valueOf(40),today);money(100,a.getTotalAmount());money(40,a.getReceivedAmount());money(60,a.getRemainingAmount());assertEquals(PaymentStatus.PARTIAL,a.getPaymentStatus());a.correct(10,PaymentStatus.WAIVED,BigDecimal.ZERO,null);money(0,a.getReceivedAmount());a.correct(25,PaymentStatus.PENDING,BigDecimal.ZERO,null);money(250,a.getRemainingAmount());}
+ @Test void refundPreservesCashHistory(){var a=bill(10);a.markAsPaid(today.minusDays(1));assertThrows(IllegalArgumentException.class,()->a.waiveAfterRefund(30));a.refund(BigDecimal.valueOf(300),today);assertEquals(2,a.getReceipts().size());money(-300,a.getReceipts().get(1).getAmount());money(0,a.getReceivedAmount());a.waiveAfterRefund(30);assertEquals(2,a.getReceipts().size());money(0,a.getRemainingAmount());}
+ @Test void rejectsInvalidAmounts(){var a=bill(10);assertThrows(IllegalArgumentException.class,()->a.correct(10,PaymentStatus.PARTIAL,BigDecimal.valueOf(100),today));assertThrows(IllegalArgumentException.class,()->a.correct(0,PaymentStatus.WAIVED,BigDecimal.ZERO,null));assertThrows(IllegalArgumentException.class,()->a.refund(BigDecimal.ONE,today));}
+ @Test void datesMustPreserveReceipts(){var a=bill(10);a.collect(BigDecimal.TEN,today.minusDays(1),false);assertThrows(IllegalArgumentException.class,()->a.correctBillingDate(today));}
+}

@@ -220,7 +220,7 @@ public class SecurityConfig {
                 ).permitAll()
 
 
-                .requestMatchers("/api/admins", "/api/admins/**").hasRole("OWNER")
+                .requestMatchers("/api/admins", "/api/admins/**", "/api/batches/*/payment-correction", "/api/batches/*/payment-audit", "/api/backup/**").hasRole("OWNER")
                 .anyRequest()
                 .hasAnyRole("OWNER", "ADMIN")
             )

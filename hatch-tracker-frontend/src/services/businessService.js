@@ -22,3 +22,9 @@ export const deleteBatch = (id,confirmed) => write(`/batches/${id}?removalConfir
 export const deleteCustomer = (id,confirmed) => write(`/customers/${id}?removalConfirmed=${confirmed}`, "DELETE");
 
 export const getDashboard = () => apiGet("/dashboard");
+
+export const correctPayment=(id,body)=>write(`/batches/${id}/payment-correction`,"POST",body);
+export const correctDates=(id,body)=>write(`/batches/${id}/date-correction`,"POST",body);
+export const paymentAudit=id=>apiGet(`/batches/${id}/payment-audit`);
+export const backupStatus=()=>apiGet("/backup/status");
+export const seedBackup=()=>write("/backup/sync","POST",{});

@@ -14,12 +14,14 @@ public class BusinessController {
     public BusinessController(BusinessService service) { this.service = service; }
     public record CustomerInput(@Size(max=100) String name,
         @NotBlank @Size(max=100) String village,
-        @NotBlank @Pattern(regexp="[6-9][0-9]{9}") String phoneNumber, @Size(max=100) String firstName, @Size(max=100) String lastName) {
-        public CustomerInput(String name,String village,String phoneNumber){this(name,village,phoneNumber,null,null);}
+        @NotBlank @Pattern(regexp="[6-9][0-9]{9}") String phoneNumber, @Size(max=100) String firstName, @Size(max=100) String lastName, @Pattern(regexp="(?:[6-9][0-9]{9})?") String alternativePhoneNumber) {
+        public CustomerInput(String name,String village,String phoneNumber,String firstName,String lastName){this(name,village,phoneNumber,firstName,lastName,null);}
+        public CustomerInput(String name,String village,String phoneNumber){this(name,village,phoneNumber,null,null,null);}
     }
     public record BatchInput(Long customerId, @Valid CustomerInput customer,
         @NotNull @Min(1) @Max(2000) Integer totalEggs,
-        @NotNull LocalDate receivedDate, LocalDate incubationStartDate, @Pattern(regexp="PAID|PENDING|PARTIAL") String paymentStatus, Integer pricePerEgg, java.math.BigDecimal amountReceived) {
+        @NotNull LocalDate receivedDate, LocalDate incubationStartDate, @Pattern(regexp="PAID|PENDING|PARTIAL|WAIVED") String paymentStatus, Integer pricePerEgg, java.math.BigDecimal amountReceived, @Size(max=500) String waiverReason) {
+        public BatchInput(Long customerId, CustomerInput customer, Integer totalEggs, LocalDate receivedDate, LocalDate incubationStartDate, String paymentStatus,Integer pricePerEgg, java.math.BigDecimal amountReceived){this(customerId,customer,totalEggs,receivedDate,incubationStartDate,paymentStatus,pricePerEgg,amountReceived,null);}
         public BatchInput(Long customerId, CustomerInput customer, Integer totalEggs, LocalDate receivedDate, LocalDate incubationStartDate, String paymentStatus) { this(customerId,customer,totalEggs,receivedDate,incubationStartDate,paymentStatus,null,null); }
     }
     public record StartInput(@NotNull LocalDate incubationStartDate) {}
@@ -35,6 +37,11 @@ public class BusinessController {
     @PostMapping("/batches/{id}/start") public Object start(@PathVariable Long id,@Valid @RequestBody StartInput input) { return service.start(id,input.incubationStartDate()); }
     public record BatchEdit(@NotBlank String action,@NotNull LocalDate date,@Min(0) Integer count,boolean removalConfirmed, @Pattern(regexp="PAID|PENDING|PARTIAL") String paymentStatus, Integer pricePerEgg, java.math.BigDecimal amountReceived) {}
     @PostMapping("/batches/{id}/edit") public Object edit(@PathVariable Long id,@Valid @RequestBody BatchEdit input) { return service.editBatch(id,input); }
+    public record PaymentCorrection(@NotNull @Min(1) @Max(100000) Integer pricePerEgg,@NotNull com.hatchtracker.enums.PaymentStatus status,@NotNull java.math.BigDecimal amount,LocalDate paymentDate,@NotBlank @Size(max=500) String reason,@NotBlank @Pattern(regexp="CORRECT|REFUND|WAIVE") String operation) {}
+    public record DateCorrection(@NotNull LocalDate receivedDate,LocalDate incubationStartDate,@NotBlank @Size(max=500) String reason) {}
+    @PostMapping("/batches/{id}/payment-correction") public Object correctPayment(@PathVariable Long id,@Valid @RequestBody PaymentCorrection input){return service.correctPayment(id,input);}
+    @PostMapping("/batches/{id}/date-correction") public Object correctDates(@PathVariable Long id,@Valid @RequestBody DateCorrection input){return service.correctDates(id,input);}
+    @GetMapping("/batches/{id}/payment-audit") public Object paymentAudit(@PathVariable Long id){return service.paymentAudit(id);}
     @GetMapping("/dashboard") public Object dashboard() { return service.dashboard(); }
     @GetMapping("/capacity") public Object capacity() { return service.capacity(); }
     @DeleteMapping("/batches/{id}") @ResponseStatus(HttpStatus.NO_CONTENT)

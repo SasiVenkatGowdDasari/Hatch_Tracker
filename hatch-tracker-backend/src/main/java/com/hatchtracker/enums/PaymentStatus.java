@@ -2,5 +2,5 @@ package com.hatchtracker.enums;
 
 public enum PaymentStatus {
     PAID,
-    PENDING, PARTIAL
+    PENDING, PARTIAL, WAIVED
 }

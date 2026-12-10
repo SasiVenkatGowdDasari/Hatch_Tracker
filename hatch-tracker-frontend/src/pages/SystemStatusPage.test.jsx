@@ -173,7 +173,7 @@ describe("SystemStatusPage rendering", () => {
 
         expect(
             screen.getByText(
-                "Hatch_Tracker v0.1.0"
+                "Hatch_Tracker v1.1.0"
             )
         ).toBeInTheDocument();
 

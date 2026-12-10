@@ -146,6 +146,7 @@ public interface IncubationBatchRepository
             LIKE LOWER(CONCAT('%', :keyword, '%'))
         OR c.phoneNumber
             LIKE CONCAT('%', :keyword, '%')
+        OR c.alternativePhoneNumber LIKE CONCAT('%', :keyword, '%')
         ORDER BY b.receivedDate DESC
         """)
     List<IncubationBatch> searchBatches(

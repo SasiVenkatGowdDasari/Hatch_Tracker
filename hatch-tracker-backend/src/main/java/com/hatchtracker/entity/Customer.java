@@ -36,6 +36,15 @@ public class Customer {
         length = 15
     )
     private String phoneNumber;
+    @Column(name="alternative_phone_number", length=15)
+    private String alternativePhoneNumber;
+    public String getAlternativePhoneNumber(){return alternativePhoneNumber;}
+    public void setAlternativePhoneNumber(String value){
+        if(value==null || value.isBlank()){alternativePhoneNumber=null;return;}
+        if(!value.matches("[6-9][0-9]{9}")) throw new IllegalArgumentException("Invalid alternative mobile number.");
+        if(value.equals(phoneNumber)) throw new IllegalArgumentException("Alternative mobile must differ from primary mobile.");
+        alternativePhoneNumber=value;
+    }
 
     @Column(nullable = false, length = 100)
     private String village;
