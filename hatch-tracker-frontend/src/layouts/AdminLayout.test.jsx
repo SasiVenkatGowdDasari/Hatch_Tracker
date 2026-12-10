@@ -252,7 +252,7 @@ describe("AdminLayout", () => {
 
         expect(
             screen.getByText(
-                "Hatch_Tracker v1.1.0"
+                "Hatch_Tracker v1.1.1"
             )
         ).toBeInTheDocument();
 

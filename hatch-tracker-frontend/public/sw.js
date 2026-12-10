@@ -32,7 +32,7 @@ function displayDate(iso) {
 }
 function notificationOptions(body, tag) {
     return {
-        body, tag, icon: "/icons/icon-192.png",
+        body, tag, icon: "/icons/venkat-192.png",
         actions: [
             { action: "open", title: "Open / తెరవండి" },
             { action: "dismiss", title: "Dismiss / మూసివేయండి" },

@@ -5,7 +5,7 @@ import {connectPush} from "../services/pushAccount";
 import { Link, Outlet, NavLink, useLocation } from "react-router-dom";
 
 import {
-    Egg, LayoutDashboard, Users, Globe,
+    LayoutDashboard, Users, Globe,
     UserRound
 } from "lucide-react";
 
@@ -32,10 +32,7 @@ export default function AdminLayout() {
 
                         <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-brand-100">
 
-                            <Egg
-                                size={26}
-                                className="text-brand-700"
-                            />
+                            <img src="/logo.png" alt="" width={44} height={44} className="size-11 rounded-xl object-contain" />
 
                         </div>
 
@@ -87,7 +84,7 @@ export default function AdminLayout() {
 
             <footer className="px-4 py-6 text-center text-xs text-slate-500">
 
-                Hatch_Tracker v1.1.0
+                Hatch_Tracker v1.1.1
 
             </footer>
 

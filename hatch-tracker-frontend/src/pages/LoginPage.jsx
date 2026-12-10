@@ -3,7 +3,6 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import {
-    Egg,
     Phone,
     LockKeyhole,
     Eye,
@@ -230,12 +229,9 @@ export default function LoginPage() {
 
             <div className="mb-6 text-center">
 
-                <div className="mx-auto mb-3 flex size-16 items-center justify-center rounded-2xl bg-brand-100">
+                <div className="mx-auto mb-3 flex size-28 items-center justify-center">
 
-                    <Egg
-                        size={36}
-                        className="text-brand-700"
-                    />
+                    <img src="/logo.png" alt="Venkat Hatcherys" width={112} height={112} className="size-28 rounded-full object-contain" />
 
                 </div>
 
