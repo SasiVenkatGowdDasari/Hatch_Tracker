@@ -9,7 +9,7 @@ describe("Payment correction history",()=>{
         render(<PaymentAuditHistory audit={[entry]}/>);
         expect(screen.getByText("Payment waived")).toBeInTheDocument();
         expect(screen.getByText("Reason: Friend")).toBeInTheDocument();
-        expect(screen.getByText("11/12/2026 · 00:07 · Owner #60003")).toBeInTheDocument();
+        expect(screen.getByText("11/12/2026 · 12:07 AM IST · Owner #60003")).toBeInTheDocument();
         expect(screen.getAllByText("Waived / Free").length).toBeGreaterThan(0);
         expect(screen.getAllByText("₹0").length).toBeGreaterThan(0);
         expect(screen.queryByText(/Before:.*\{/)).not.toBeInTheDocument();

@@ -1,15 +1,10 @@
+import {formatDateTimeIST} from "../utils/displayTime";
 const moneyFormatter = new Intl.NumberFormat("en-IN", {style:"currency", currency:"INR", maximumFractionDigits:2, minimumFractionDigits:0});
 const money = value => value == null || value === "" || !Number.isFinite(Number(value)) ? "—" : moneyFormatter.format(Number(value));
 const statusNames = {PENDING:"Pending", PARTIAL:"Partially paid", PAID:"Paid", WAIVED:"Waived / Free"};
-const actionNames = {CORRECT:"Payment corrected", WAIVE:"Payment waived", REFUND:"Refund recorded"};
+const actionNames = {CORRECT:"Payment corrected", WAIVE:"Payment waived", REFUND:"Refund recorded", BATCH_EGGS:"Batch egg count corrected"};
 const statusLabel = status => statusNames[status] || status || "—";
-const dateLabel = value => {
-    if (!value) return "—";
-    const match = String(value).match(/^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:\d{2})?)?$/);
-    if (!match) return String(value);
-    const [,year,month,day,time,zone] = match;
-    return `${day}/${month}/${year}${time ? ` · ${time}${zone ? ` ${zone}` : ""}` : ""}`;
-};
+const dateLabel = formatDateTimeIST;
 function parseSnapshot(value) {
     try {
         const state = typeof value === "string" ? JSON.parse(value) : value;
@@ -34,6 +29,7 @@ export default function PaymentAuditHistory({audit}) {
         {audit.map(a=>{
             const before=parseSnapshot(a.before_state), after=parseSnapshot(a.after_state);
             const rows=before&&after ? [
+                ...(before.totalEggs!=null&&after.totalEggs!=null?[["Received eggs",before.totalEggs,after.totalEggs],["Occupied slots",before.occupiedEggs,after.occupiedEggs],["Batch code",before.batchCode,after.batchCode]]:[]),
                 ["Status",statusLabel(before.status),statusLabel(after.status)],
                 ["Rate / egg",before.status==="WAIVED"?"Free":money(before.rate),after.status==="WAIVED"?"Free":money(after.rate)],
                 ["Payable",money(before.payable),money(after.payable)],

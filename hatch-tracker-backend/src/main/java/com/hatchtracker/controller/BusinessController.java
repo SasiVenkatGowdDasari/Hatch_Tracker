@@ -38,7 +38,9 @@ public class BusinessController {
     public record BatchEdit(@NotBlank String action,@NotNull LocalDate date,@Min(0) Integer count,boolean removalConfirmed, @Pattern(regexp="PAID|PENDING|PARTIAL") String paymentStatus, Integer pricePerEgg, java.math.BigDecimal amountReceived) {}
     @PostMapping("/batches/{id}/edit") public Object edit(@PathVariable Long id,@Valid @RequestBody BatchEdit input) { return service.editBatch(id,input); }
     public record PaymentCorrection(@NotNull @Min(1) @Max(100000) Integer pricePerEgg,@NotNull com.hatchtracker.enums.PaymentStatus status,@NotNull java.math.BigDecimal amount,LocalDate paymentDate,@NotBlank @Size(max=500) String reason,@NotBlank @Pattern(regexp="CORRECT|REFUND|WAIVE") String operation) {}
-    public record DateCorrection(@NotNull LocalDate receivedDate,LocalDate incubationStartDate,@NotBlank @Size(max=500) String reason) {}
+    public record DateCorrection(@NotNull LocalDate receivedDate,LocalDate incubationStartDate,@NotBlank @Size(max=500) String reason,@Min(1) @Max(2000) Integer totalEggs) {
+        public DateCorrection(LocalDate receivedDate,LocalDate incubationStartDate,String reason){this(receivedDate,incubationStartDate,reason,null);}
+    }
     @PostMapping("/batches/{id}/payment-correction") public Object correctPayment(@PathVariable Long id,@Valid @RequestBody PaymentCorrection input){return service.correctPayment(id,input);}
     @PostMapping("/batches/{id}/date-correction") public Object correctDates(@PathVariable Long id,@Valid @RequestBody DateCorrection input){return service.correctDates(id,input);}
     @GetMapping("/batches/{id}/payment-audit") public Object paymentAudit(@PathVariable Long id){return service.paymentAudit(id);}

@@ -28,3 +28,5 @@ export const correctDates=(id,body)=>write(`/batches/${id}/date-correction`,"POS
 export const paymentAudit=id=>apiGet(`/batches/${id}/payment-audit`);
 export const backupStatus=()=>apiGet("/backup/status");
 export const seedBackup=()=>write("/backup/sync","POST",{});
+
+export const syncPendingBackup=()=>write("/backup/sync-pending","POST",{});

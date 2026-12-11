@@ -243,9 +243,9 @@ describe("ProfilePage business management", () => {
         expect(screen.queryByRole("link", {name: "Manage Admins"})).not.toBeInTheDocument();
     });
 
-    it("renders the monthly summary heading", () => {
+    it("renders the overall payment summary heading", () => {
         renderProfile();
-        expect(screen.getByRole("heading", {name: "Payment overview"})).toBeInTheDocument();
+        expect(screen.getByRole("heading", {name: "Overall payment overview"})).toBeInTheDocument();
     });
 
 });

@@ -118,6 +118,30 @@ public class Payment {
         waivedAmount=pricePerEgg.multiply(BigDecimal.valueOf(batch.getTotalEggs())).setScale(2);
         totalAmount=BigDecimal.ZERO.setScale(2); paymentStatus=PaymentStatus.WAIVED; paidDate=null;
     }
+    /** Correct an egg count without inventing, deleting or redating cash movements. */
+    public void correctEggCount(int correctedEggs){
+        if(correctedEggs<1 || correctedEggs>2000) throw new IllegalArgumentException("Egg count must be between 1 and 2000.");
+        BigDecimal gross=pricePerEgg.multiply(BigDecimal.valueOf(correctedEggs)).setScale(2);
+        var previous=getReceipts();
+        BigDecimal net=getReceivedAmount();
+        if(net.signum()<0 || net.compareTo(gross)>0) throw new IllegalArgumentException("The corrected bill is below money already collected. Record the actual refund or correct an erroneous payment first.");
+        if(paymentStatus==PaymentStatus.WAIVED){
+            if(net.signum()!=0) throw new IllegalArgumentException("A waived bill must have zero net collections.");
+            waivedAmount=gross; totalAmount=BigDecimal.ZERO.setScale(2); paidDate=null;
+            return;
+        }
+        // Legacy PAID rows may synthesize a receipt from totalAmount and paidDate.
+        // Materialize that original amount before changing the total.
+        if(receipts.isEmpty() && !previous.isEmpty()) receipts.addAll(previous);
+        totalAmount=gross; waivedAmount=BigDecimal.ZERO.setScale(2);
+        if(net.compareTo(gross)==0){
+            paymentStatus=PaymentStatus.PAID;
+            paidDate=previous.stream().map(Receipt::getDate).max(LocalDate::compareTo).orElseThrow();
+        }else{
+            paymentStatus=net.signum()==0?PaymentStatus.PENDING:PaymentStatus.PARTIAL;
+            paidDate=null;
+        }
+    }
     public void correctBillingDate(LocalDate date){
         if(date==null || date.isAfter(LocalDate.now(java.time.ZoneId.of("Asia/Kolkata"))) || getReceipts().stream().anyMatch(r->r.getDate().isBefore(date))) throw new IllegalArgumentException("Received date conflicts with recorded payments.");
         billingDate=date;

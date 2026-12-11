@@ -61,6 +61,21 @@ public class RecoveryMirror {
         m.put("lastError",db.queryForList("SELECT last_error FROM backup_sync_outbox WHERE status<>'SYNCED' ORDER BY outbox_id LIMIT 1").stream().findFirst().map(x->Objects.toString(x.get("last_error"),"")).orElse(""));
         m.put("sheetUrl",sheetId.matches("[A-Za-z0-9_-]+")?"https://docs.google.com/spreadsheets/d/"+sheetId+"/edit":"");return m;
     }
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    private org.springframework.scheduling.TaskScheduler taskScheduler;
+    private final java.util.concurrent.atomic.AtomicBoolean manualDrainRequested=new java.util.concurrent.atomic.AtomicBoolean();
+    /** Request processing of existing events only, not a new full snapshot. */
+    public boolean requestDrain(){
+        if(!enabled||sheetId.isBlank()||credential.isBlank()) throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT,"Recovery backup is not configured.");
+        if(taskScheduler==null) throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE,"Backup scheduler is unavailable.");
+        Long pending=db.queryForObject("SELECT COUNT(*) FROM backup_sync_outbox WHERE status<>'SYNCED'",Long.class);
+        if(pending==null||pending==0)return false;
+        if(!manualDrainRequested.compareAndSet(false,true))return true;
+        try{
+            taskScheduler.schedule(()->{try{drain();}finally{manualDrainRequested.set(false);}},Instant.now());
+        }catch(RuntimeException ex){manualDrainRequested.set(false);throw ex;}
+        return true;
+    }
     @Scheduled(fixedDelayString="${HT_SHEETS_WORKER_DELAY_MS:60000}",initialDelayString="${HT_SHEETS_WORKER_INITIAL_MS:30000}")
     public synchronized void drain(){
         if(!enabled || sheetId.isBlank()||credential.isBlank())return;

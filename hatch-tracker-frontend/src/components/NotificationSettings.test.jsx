@@ -30,20 +30,23 @@ describe("Account reminder schedule",()=>{
         csrfPost.mockResolvedValue({registered:true,nextScheduledAt:"2026-12-01T21:00"});
         render(<NotificationSettings/>);
         expect(await screen.findByText("Browser connected")).toBeInTheDocument();
-        expect(screen.getByText(new Date("2026-12-02T08:00+05:30").toLocaleString("en-IN",{timeZone:"Asia/Kolkata",dateStyle:"medium",timeStyle:"short"}))).toBeInTheDocument();
-        expect(screen.getByLabelText(/Daily reminder time/)).toHaveValue("08:00");
+        expect(screen.getByText("02/12/2026 · 8:00 AM IST")).toBeInTheDocument();
+        expect(screen.getByLabelText("Daily reminder hour")).toHaveValue("8");
+        expect(screen.getByLabelText("Daily reminder period")).toHaveValue("AM");
     });
     it("saves the selected wall-clock time and uses the returned schedule",async()=>{
         const next={preferences:{...prefs,reminderTime:"21:00"},nextScheduledAt:"2026-12-01T21:00"};
         csrfPut.mockResolvedValue(next);
         render(<NotificationSettings/>);
-        const input=await screen.findByLabelText(/Daily reminder time/);
-        fireEvent.change(input,{target:{value:"21:00"}});
+        const input=await screen.findByLabelText("Daily reminder hour");
+        fireEvent.change(input,{target:{value:"9"}});
+        fireEvent.change(screen.getByLabelText("Daily reminder period"),{target:{value:"PM"}});
         fireEvent.click(screen.getByRole("button",{name:"Save account preferences"}));
         await waitFor(()=>expect(csrfPut).toHaveBeenCalledWith("/push/preferences",next.preferences));
         expect(await screen.findByText("Account settings saved on all devices.")).toBeInTheDocument();
-        expect(input).toHaveValue("21:00");
-        expect(screen.getByText(new Date("2026-12-01T21:00+05:30").toLocaleString("en-IN",{timeZone:"Asia/Kolkata",dateStyle:"medium",timeStyle:"short"}))).toBeInTheDocument();
+        expect(input).toHaveValue("9");
+        expect(screen.getByLabelText("Daily reminder period")).toHaveValue("PM");
+        expect(screen.getByText("01/12/2026 · 9:00 PM IST")).toBeInTheDocument();
     });
     it("keeps the saved time even if connecting the device fails",async()=>{
         supported.mockReturnValue(true);
@@ -52,9 +55,10 @@ describe("Account reminder schedule",()=>{
         csrfPut.mockResolvedValue(account);
         connectPush.mockRejectedValue(new Error("offline"));
         render(<NotificationSettings/>);
-        await screen.findByLabelText(/Daily reminder time/);
+        await screen.findByLabelText("Daily reminder hour");
         fireEvent.click(screen.getByRole("button",{name:"Save account preferences"}));
         expect(await screen.findByText(/Account settings saved. Device connection check failed/)).toBeInTheDocument();
-        expect(screen.getByLabelText(/Daily reminder time/)).toHaveValue("08:00");
+        expect(screen.getByLabelText("Daily reminder hour")).toHaveValue("8");
+        expect(screen.getByLabelText("Daily reminder period")).toHaveValue("AM");
     });
 });
