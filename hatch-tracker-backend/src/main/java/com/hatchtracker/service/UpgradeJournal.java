@@ -26,6 +26,7 @@ public class UpgradeJournal {
     static String reason(String value){if(value==null||value.isBlank()||value.strip().length()>500)throw new IllegalArgumentException("Enter a correction reason (maximum 500 characters).");return value.strip();}
     Map<String,Object> snapshot(Payment p){
         Map<String,Object> m=new LinkedHashMap<>();m.put("status",p.getPaymentStatus().name());m.put("rate",p.getPricePerEgg());m.put("payable",p.getTotalAmount());m.put("waived",p.getWaivedAmount());m.put("collected",p.getReceivedAmount());m.put("billingDate",String.valueOf(p.getBillingDate()));m.put("paidDate",p.getPaidDate()==null?null:p.getPaidDate().toString());
+        m.put("totalEggs",p.getBatch().getTotalEggs());m.put("occupiedEggs",p.getBatch().getOccupiedEggs());m.put("batchCode",p.getBatch().getBatchCode());m.put("receivedDate",p.getBatch().getReceivedDate().toString());m.put("incubationStartDate",p.getBatch().getIncubationStartDate()==null?null:p.getBatch().getIncubationStartDate().toString());
         m.put("receipts",p.getReceipts().stream().map(r->Map.of("amount",r.getAmount(),"date",r.getDate().toString(),"type",r.getEntryType())).toList());return m;
     }
     void payment(Payment p,String operation,String why,Map<String,Object> before){

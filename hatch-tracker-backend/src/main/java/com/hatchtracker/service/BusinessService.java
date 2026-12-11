@@ -201,7 +201,7 @@ public class BusinessService {
         switch(in.operation()){
             case "CORRECT" -> p.correct(in.pricePerEgg(),in.status(),in.amount(),in.paymentDate());
             case "REFUND" -> p.refund(in.amount(),in.paymentDate());
-            case "WAIVE" -> p.waiveAfterRefund(in.pricePerEgg());
+            case "WAIVE" -> p.waiveAfterRefund(p.getPricePerEgg().intValueExact());
             default -> throw new IllegalArgumentException("Unknown correction operation.");
         }
         payments.saveAndFlush(p); journal.payment(p,in.operation(),reason,before); return publish(b);
@@ -218,6 +218,19 @@ public class BusinessService {
         if(h!=null && (start==null || h.getHatchingDate().isBefore(start.plusDays(21)))) throw new IllegalArgumentException("Corrected start conflicts with recorded hatching.");
         if(d!=null && (start==null || d.getDeliveryDate().isBefore(start.plusDays(21)))) throw new IllegalArgumentException("Corrected start conflicts with recorded delivery.");
         if(b.getIncubatorClearedAt()!=null && start!=null && b.getIncubatorClearedAt().toLocalDate().isBefore(start.plusDays(21))) throw new IllegalArgumentException("Corrected start conflicts with clearance.");
+        int oldEggs=b.getTotalEggs(), newEggs=in.totalEggs()==null?oldEggs:in.totalEggs();
+        boolean eggsChanged=oldEggs!=newEggs;
+        int oldOccupied=b.getOccupiedEggs(), newOccupied=oldOccupied;
+        if(eggsChanged){
+            UpgradeJournal.owner();
+            if(newEggs<1||newEggs>2000) throw new IllegalArgumentException("Egg count must be between 1 and 2000.");
+            if(c!=null && newEggs<c.getVeinedEggs() || h!=null && newEggs<h.getHatchedChicks() || d!=null && newEggs<d.getDeliveredChicks())
+                throw new IllegalArgumentException("Corrected eggs cannot be below existing candling, hatching or delivery results.");
+            if(b.getStatus()==BatchStatus.INCUBATING) newOccupied=newEggs;
+            if(newOccupied>newEggs) throw new IllegalArgumentException("Corrected eggs cannot be below occupied slots.");
+            if(newOccupied>oldOccupied && batches.calculateTotalOccupiedEggs()-oldOccupied+newOccupied>2000)
+                throw new ResponseStatusException(HttpStatus.CONFLICT,"Insufficient incubator capacity for corrected eggs.");
+        }
         String reason=UpgradeJournal.reason(in.reason());
         String oldCode=b.getBatchCode(), newCode=oldCode;
         if(start!=null && !Objects.equals(start,b.getIncubationStartDate())) {
@@ -226,10 +239,18 @@ public class BusinessService {
                 reason=UpgradeJournal.reason(reason+" | Batch code: "+oldCode+" -> "+newCode);
             }
         }
-        var p=payments.findByBatch_Id(id).orElseThrow(); p.correctBillingDate(received);
-        journal.dates(id,b.getReceivedDate(),received,b.getIncubationStartDate(),start,reason);
+        var p=payments.findByBatch_Id(id).orElseThrow();
+        var before=eggsChanged?journal.snapshot(p):null;
+        p.correctBillingDate(received);
+        if(eggsChanged) p.correctEggCount(newEggs);
+        if(!Objects.equals(received,b.getReceivedDate())||!Objects.equals(start,b.getIncubationStartDate()))
+            journal.dates(id,b.getReceivedDate(),received,b.getIncubationStartDate(),start,reason);
         if(!oldCode.equals(newCode)) b.correctStartedCode(newCode);
-        b.setReceivedDate(received); b.setIncubationStartDate(start); payments.saveAndFlush(p); return publish(batches.saveAndFlush(b));
+        b.setReceivedDate(received); b.setIncubationStartDate(start);
+        if(eggsChanged){b.setTotalEggs(newEggs);b.setOccupiedEggs(newOccupied);}
+        batches.saveAndFlush(b); payments.saveAndFlush(p);
+        if(eggsChanged) journal.payment(p,"BATCH_EGGS",reason,before);
+        return publish(b);
     }
     private void removeBatch(IncubationBatch b, boolean confirmed) {
         if (b.getOccupiedEggs()>0 && !confirmed) throw new ResponseStatusException(HttpStatus.CONFLICT,"Confirm physical removal before deleting occupied batches.");
