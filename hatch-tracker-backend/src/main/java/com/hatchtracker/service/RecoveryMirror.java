@@ -31,6 +31,8 @@ public class RecoveryMirror {
     @Value("${HT_SHEETS_SERVICE_ACCOUNT_JSON:}") private String credential;
     private String token="";
     private Instant tokenExpiry=Instant.EPOCH;
+    // Shared by manual and scheduled drains; drain() is synchronized.
+    private final SheetsRetryPolicy sheetsRetryPolicy = new SheetsRetryPolicy();
     public RecoveryMirror(JdbcTemplate db){this.db=db;var f=new org.springframework.http.client.SimpleClientHttpRequestFactory();f.setConnectTimeout(5000);f.setReadTimeout(10000);http=RestClient.builder().requestFactory(f).build();}
     public boolean enabled(){return enabled;}
     private static String now(){return ZonedDateTime.now(ZoneId.of("Asia/Kolkata")).toString();}
@@ -80,13 +82,28 @@ public class RecoveryMirror {
     public synchronized void drain(){
         if(!enabled || sheetId.isBlank()||credential.isBlank())return;
         // Only the oldest outstanding event is eligible; retain ordering across retries.
-        for(int i=0;i<10;i++){
+        for(int i=0;i<8;i++){
+            if(!sheetsRetryPolicy.canStart(Instant.now()))return;
             var rows=db.queryForList("SELECT outbox_id,event_id,aggregate_type,aggregate_id,event_type,payload,attempt_count FROM backup_sync_outbox WHERE status<>'SYNCED' ORDER BY outbox_id LIMIT 1");
             if(rows.isEmpty())return;var e=rows.get(0);long id=((Number)e.get("outbox_id")).longValue();String lease=UUID.randomUUID().toString();Instant time=Instant.now();
             int claimed=db.update("UPDATE backup_sync_outbox SET status='SENDING',lease_token=?,lease_until=?,attempt_count=attempt_count+1 WHERE outbox_id=? AND next_attempt_at<=? AND (status='PENDING' OR (status='SENDING' AND lease_until<?))",lease,Timestamp.from(time.plusSeconds(600)),id,Timestamp.from(time),Timestamp.from(time));
             if(claimed!=1)return;
+            sheetsRetryPolicy.recordStart(Instant.now());
             try{writeEvent(e);db.update("UPDATE backup_sync_outbox SET status='SYNCED',synced_at=?,lease_token=NULL,lease_until=NULL,last_error=NULL WHERE outbox_id=? AND lease_token=?",Timestamp.from(Instant.now()),id,lease);}
-            catch(Exception ex){tokenExpiry=Instant.EPOCH;int attempts=((Number)e.get("attempt_count")).intValue()+1;long delay=Math.min(3600,60L*(1L<<Math.min(attempts,5)));db.update("UPDATE backup_sync_outbox SET status='PENDING',next_attempt_at=?,lease_token=NULL,lease_until=NULL,last_error=? WHERE outbox_id=? AND lease_token=?",Timestamp.from(Instant.now().plusSeconds(delay)),ex.getClass().getSimpleName(),id,lease);return;}
+            catch(Exception ex){
+                boolean rateLimited=ex instanceof org.springframework.web.client.RestClientResponseException response && response.getStatusCode().value()==429;
+                String retryAfter=null;
+                if(rateLimited && ex instanceof org.springframework.web.client.RestClientResponseException response && response.getResponseHeaders()!=null)
+                    retryAfter=response.getResponseHeaders().getFirst("Retry-After");
+                if(!rateLimited)tokenExpiry=Instant.EPOCH;
+                int attempts=((Number)e.get("attempt_count")).intValue()+1;
+                Instant failedAt=Instant.now();
+                long delay=SheetsRetryPolicy.retrySeconds(attempts,rateLimited,retryAfter,failedAt,java.util.concurrent.ThreadLocalRandom.current().nextInt(31));
+                Instant next=failedAt.plusSeconds(delay);
+                if(rateLimited)sheetsRetryPolicy.blockUntil(next);
+                db.update("UPDATE backup_sync_outbox SET status='PENDING',next_attempt_at=?,lease_token=NULL,lease_until=NULL,last_error=? WHERE outbox_id=? AND lease_token=?",Timestamp.from(next),rateLimited?"TooManyRequests":ex.getClass().getSimpleName(),id,lease);
+                return;
+            }
         }
     }
     private String base(){if(!sheetId.matches("[A-Za-z0-9_-]+"))throw new IllegalStateException("Invalid sheet ID");return "https://sheets.googleapis.com/v4/spreadsheets/"+sheetId;}

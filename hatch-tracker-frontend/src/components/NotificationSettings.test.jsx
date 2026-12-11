@@ -31,21 +31,24 @@ describe("Account reminder schedule",()=>{
         render(<NotificationSettings/>);
         expect(await screen.findByText("Browser connected")).toBeInTheDocument();
         expect(screen.getByText("02/12/2026 · 8:00 AM IST")).toBeInTheDocument();
-        expect(screen.getByLabelText("Daily reminder hour")).toHaveValue("8");
-        expect(screen.getByLabelText("Daily reminder period")).toHaveValue("AM");
+        expect(screen.getByRole("button",{name:"Daily reminder hour: 8"})).toBeInTheDocument();
+        expect(screen.getByRole("button",{name:"Daily reminder period: AM"})).toBeInTheDocument();
     });
     it("saves the selected wall-clock time and uses the returned schedule",async()=>{
         const next={preferences:{...prefs,reminderTime:"21:00"},nextScheduledAt:"2026-12-01T21:00"};
         csrfPut.mockResolvedValue(next);
         render(<NotificationSettings/>);
-        const input=await screen.findByLabelText("Daily reminder hour");
-        fireEvent.change(input,{target:{value:"9"}});
-        fireEvent.change(screen.getByLabelText("Daily reminder period"),{target:{value:"PM"}});
+        fireEvent.click(await screen.findByRole("button",{name:"Daily reminder hour: 8"}));
+        fireEvent.click(screen.getByRole("option",{name:"9"}));
+        fireEvent.click(screen.getByRole("button",{name:"Daily reminder period: AM"}));
+        fireEvent.click(screen.getByRole("option",{name:"PM"}));
+        expect(screen.getByRole("button",{name:"Daily reminder hour: 9"})).toBeInTheDocument();
+        expect(screen.getByRole("button",{name:"Daily reminder period: PM"})).toBeInTheDocument();
         fireEvent.click(screen.getByRole("button",{name:"Save account preferences"}));
         await waitFor(()=>expect(csrfPut).toHaveBeenCalledWith("/push/preferences",next.preferences));
         expect(await screen.findByText("Account settings saved on all devices.")).toBeInTheDocument();
-        expect(input).toHaveValue("9");
-        expect(screen.getByLabelText("Daily reminder period")).toHaveValue("PM");
+        expect(screen.getByRole("button",{name:"Daily reminder hour: 9"})).toBeInTheDocument();
+        expect(screen.getByRole("button",{name:"Daily reminder period: PM"})).toBeInTheDocument();
         expect(screen.getByText("01/12/2026 · 9:00 PM IST")).toBeInTheDocument();
     });
     it("keeps the saved time even if connecting the device fails",async()=>{
@@ -55,10 +58,10 @@ describe("Account reminder schedule",()=>{
         csrfPut.mockResolvedValue(account);
         connectPush.mockRejectedValue(new Error("offline"));
         render(<NotificationSettings/>);
-        await screen.findByLabelText("Daily reminder hour");
+        await screen.findByRole("button",{name:"Daily reminder hour: 8"});
         fireEvent.click(screen.getByRole("button",{name:"Save account preferences"}));
         expect(await screen.findByText(/Account settings saved. Device connection check failed/)).toBeInTheDocument();
-        expect(screen.getByLabelText("Daily reminder hour")).toHaveValue("8");
-        expect(screen.getByLabelText("Daily reminder period")).toHaveValue("AM");
+        expect(screen.getByRole("button",{name:"Daily reminder hour: 8"})).toBeInTheDocument();
+        expect(screen.getByRole("button",{name:"Daily reminder period: AM"})).toBeInTheDocument();
     });
 });
