@@ -1,4 +1,4 @@
-import {render,screen,fireEvent} from "@testing-library/react";
+import {render,screen,fireEvent,within} from "@testing-library/react";
 import {MemoryRouter} from "react-router-dom";
 import {beforeEach,describe,it,expect,vi} from "vitest";
 import FinancePage from "./FinancePage";
@@ -21,12 +21,24 @@ describe("finance interface",()=>{
     const d={configured:true,owner:true,opening:{startDate:"2026-12-01",bankBalance:0},balance:1231,collections:2354,refunds:0,expenses:1000,profit:1354,withdrawals:123,outstanding:7860,liabilities:0,partners:[{name:"Nagababu",allocated:677,remaining:554,withdrawn:123},{name:"Sasi",allocated:677,remaining:677,withdrawn:0}],entries:[]};
     show(d);settleFinance.mockResolvedValue(d);
     fireEvent.click(await screen.findByRole("button",{name:"Distribute remaining profit"}));
-    fireEvent.change(screen.getByLabelText("Retain for future expenses (₹)"),{target:{value:"100"}});
-    expect(screen.getByText("Nagababu: ₹504.00")).toBeInTheDocument();
-    expect(screen.getByText("Sasi: ₹627.00")).toBeInTheDocument();
-    expect(screen.getByText("Bank balance after distribution: ₹100.00")).toBeInTheDocument();
-    fireEvent.click(screen.getByLabelText("I confirm these details are correct."));
-    fireEvent.click(screen.getByRole("button",{name:"Save distribution"}));
+    fireEvent.change(screen.getByLabelText("Keep in bank for future expenses (₹)"),{target:{value:"100"}});
+    const form=screen.getByRole("heading",{name:"Profit distribution"}).closest("form");
+    const view=within(form);
+    expect(view.getByText("₹504.00")).toBeInTheDocument();
+    expect(view.getByText("₹627.00")).toBeInTheDocument();
+    expect(view.getByText("₹100.00")).toBeInTheDocument();
+    expect(view.getByText("₹1,131.00")).toBeInTheDocument();
+    expect(screen.queryByText("Customer refunds")).not.toBeInTheDocument();
+    const confirm=view.getByLabelText("I confirm the payouts shown above.");
+    const save=view.getByRole("button",{name:"Confirm distribution"});
+    expect(save).toBeDisabled();
+    fireEvent.click(confirm);
+    fireEvent.change(view.getByLabelText("Keep in bank for future expenses (₹)"),{target:{value:"1232"}});
+    expect(save).toBeDisabled();
+    fireEvent.change(view.getByLabelText("Keep in bank for future expenses (₹)"),{target:{value:"100"}});
+    expect(confirm).not.toBeChecked();
+    fireEvent.click(confirm);
+    fireEvent.click(save);
     expect(settleFinance).toHaveBeenCalledWith(expect.objectContaining({reserve:"100",expectedNagababu:504,expectedSasi:627}));
  });
  it("shows full dates and opens edit form for owner",async()=>{

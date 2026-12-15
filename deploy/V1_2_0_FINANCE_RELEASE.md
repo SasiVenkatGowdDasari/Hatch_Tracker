@@ -30,3 +30,6 @@ New manual transactions limited to business expenses and partner share withdrawa
 
 ## Reserve-aware profit distribution
 Live preview and server use the same integer-paise/equal-retention policy. Retain equal amounts from remaining positive partner shares where possible, cap at each remaining share, shift any excess retention to the other partner; odd retained paise assigned to Sasi where possible. Only actual payouts are ledger debits. Retained amounts remain unpaid shares and may be distributed later. Server recomputes and rejects stale payout preview. No schema change.
+
+## Reserve settlement and simplified presentation
+Reserve settlement distributes only actual available cash above the selected bank reserve, reducing positive remaining partner shares equally where possible (capped at each share, odd paise deterministic). Both sides validate the preview, and stale payout amounts are rejected. UI updates payouts and remaining bank balance while typing, requires renewed confirmation when inputs or refreshed figures change, and shows errors beside the form. Refunds are hidden when zero, not discarded; historical financial data remains included. The full statement and bank reconciliation are expandable. No new schema changes.
