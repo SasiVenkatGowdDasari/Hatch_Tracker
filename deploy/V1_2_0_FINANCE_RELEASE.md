@@ -21,3 +21,6 @@ Date-filtered statements, opening/closing balance, credits, debits, expenses, wi
 - Exercise partial collections, refunds, historical setup, correction, paid-batch deletion protection, duplicate requests, individual withdrawal, full settlement, reimbursements, and report sums. Test concurrent writes and stale client previews.
 - Check authorization/CSRF, mobile form usability and protected preview API against isolated backend (preview currently uses production API; do not write).
 - Verify Google Sheets event replay and backup restoration. No production migration, merge, or deployment before these gates.
+
+## Delivery with outstanding payment
+Owner may approve delivery after positive partial collection, with explicit confirmation. Admin must settle payment first (previous waiver remains valid). Delivery status stays independent of payment status. Record approval in existing payment audit and recovery history, retain outstanding amount in the customer and batch views, and collect later through existing receipt endpoint. Do not create a finance credit for unpaid amounts. No additional schema migration required.
