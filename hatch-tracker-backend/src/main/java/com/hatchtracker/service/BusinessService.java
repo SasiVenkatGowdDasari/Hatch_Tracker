@@ -18,6 +18,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class BusinessService {
     @org.springframework.beans.factory.annotation.Autowired private UpgradeJournal journal;
     @org.springframework.beans.factory.annotation.Autowired private RecoveryMirror mirror;
+    @org.springframework.beans.factory.annotation.Autowired private FinanceHistoryGuard financeHistory;
     private final CustomerRepository customers;
     private final IncubationBatchRepository batches;
     private final PaymentRepository payments;
@@ -197,13 +198,14 @@ public class BusinessService {
     @Transactional(isolation=Isolation.READ_COMMITTED)
     public BatchView correctPayment(Long id,PaymentCorrection in){
         UpgradeJournal.owner(); guard(); var b=batches.findById(id).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Batch not found."));
-        var p=payments.findByBatch_Id(id).orElseThrow(); String reason=UpgradeJournal.reason(in.reason()); var before=journal.snapshot(p);
+        var p=payments.findByBatch_Id(id).orElseThrow(); String reason=UpgradeJournal.reason(in.reason()); var before=journal.snapshot(p); var previousReceipts=p.getReceipts();
         switch(in.operation()){
             case "CORRECT" -> p.correct(in.pricePerEgg(),in.status(),in.amount(),in.paymentDate());
             case "REFUND" -> p.refund(in.amount(),in.paymentDate());
             case "WAIVE" -> p.waiveAfterRefund(p.getPricePerEgg().intValueExact());
             default -> throw new IllegalArgumentException("Unknown correction operation.");
         }
+        if(financeHistory!=null)financeHistory.correction(previousReceipts,p.getReceipts());
         payments.saveAndFlush(p); journal.payment(p,in.operation(),reason,before); return publish(b);
     }
     public Object paymentAudit(Long id){UpgradeJournal.owner(); return journal.paymentAudit(id);}
@@ -286,6 +288,7 @@ public class BusinessService {
     private void removeBatch(IncubationBatch b, boolean confirmed) {
         if (b.getOccupiedEggs()>0 && !confirmed) throw new ResponseStatusException(HttpStatus.CONFLICT,"Confirm physical removal before deleting occupied batches.");
         Long id=b.getId();
+        if(financeHistory!=null)payments.findByBatch_Id(id).ifPresent(financeHistory::deletion);
         if(mirror!=null) mirror.batch(view(b),"DELETED");
         videos.findByBatch_Id(id).ifPresent(v->{cloudVideo.cleanup(v.getPublicId(),true); videos.delete(v);});
         deliveries.findByBatch_Id(id).ifPresent(d->{cloudVideo.cleanupPhoto(d.getPhotoPublicId(),true);deliveries.delete(d);});
@@ -304,6 +307,7 @@ public class BusinessService {
         guard(); Customer c=customer(id);
         var owned=batches.findByCustomer_IdOrderByReceivedDateDesc(id);
         if (!confirmed && owned.stream().anyMatch(b->b.getOccupiedEggs()>0)) throw new ResponseStatusException(HttpStatus.CONFLICT,"Confirm physical removal of all occupied batches.");
+        if(financeHistory!=null)for(var b:owned)payments.findByBatch_Id(b.getId()).ifPresent(financeHistory::deletion);
         for (var b:owned) removeBatch(b,confirmed);
         if(mirror!=null) mirror.customer(view(c),"DELETED"); customers.delete(c); customers.flush();
     }

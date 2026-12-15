@@ -89,7 +89,7 @@ class FinanceIntegrationTest {
     }
     @Test void fullSettlementWritesBothPartners() throws Exception{
         initialize();
-        mvc.perform(post("/api/finance/settle").with(user(new AdminPrincipal(owner))).with(csrf()).contentType("application/json").content("{\"requestKey\":\"finance-test-settlement\",\"date\":\""+day+"\",\"reserve\":0,\"confirmed\":true}"))
+        mvc.perform(post("/api/finance/settle").with(user(new AdminPrincipal(owner))).with(csrf()).contentType("application/json").content("{\"requestKey\":\"finance-test-settlement\",\"date\":\""+day+"\",\"reserve\":0,\"confirmed\":true,\"expectedNagababu\":5000,\"expectedSasi\":5000}"))
             .andExpect(status().isOk()).andExpect(jsonPath("$.partners[0].remaining").value(0)).andExpect(jsonPath("$.partners[1].remaining").value(0));
         assertEquals(2,db.queryForObject("SELECT COUNT(*) FROM finance_entries",Integer.class));
     }

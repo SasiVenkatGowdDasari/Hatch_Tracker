@@ -13,3 +13,5 @@ export const addFinance=body=>write("/finance/entries","POST",body);
 export const correctFinance=(id,body)=>write("/finance/entries/"+id,"PUT",body);
 export const settleFinance=body=>write("/finance/settle","POST",body);
 export const getFinanceAudit=()=>apiGet("/finance/audit");
+
+export const historicalSetupFinance=body=>write("/finance/historical-setup","POST",body);
