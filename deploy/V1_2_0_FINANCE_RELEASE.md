@@ -1,5 +1,23 @@
-# HatchTrack v1.2.0 Finance — candidate, not released
-Single business bank ledger; no receipt images, cash wallet, or bank integration. Customer credits and actual refunds are read from existing effective payment receipts, including legacy paid rows. Corrections remain in the existing payment audit. Do not duplicate receipts as finance rows.
-Opening setup: choose start-of-day IST date, actual bank balance before that day's transactions, and each partner's unpaid profit carried forward (not total historical profit). Pre-start receipts are historical only. Reconcile prior expenses, investments, withdrawals and any same-day receipts before setup. Do not initialize from a guess. Backdated payment corrections crossing the opening cutoff and removal of paid batches need explicit verification and reconciliation before release.
-Owner only: setup, profit withdrawals, full settlement, investment, reimbursement and all edits. Admin and Owner: expense entry and passbook. Fixed 50/50 split (odd paise remainder Sasi). Expenses and refunds reduce net operating surplus; withdrawals never reduce profit twice; investment is not profit; personal expenses create reimbursement liability. Reserve is a withdrawal constraint, not a debit. A negative share after a genuine correction is visible and blocks further withdrawal.
-Release gates: API integration and concurrency/idempotency tests; UI regression tests; payment correction/cutoff behavior, historical removal safety, monthly reporting and closed-period adjustments; finance Google Sheets recovery/restore, export, notifications, and reconciliation UI. No production migration, merge or deployment before verified isolated backup restore and user opening reconciliation. Existing v1.1.4 production remains unchanged.
+# HatchTrack v1.2.0 — finance release checklist
+Candidate only. Never apply this migration or promote the preview until the following gates pass.
+
+## Initial configuration for Venkat Hatchery
+The owner confirmed no historical expenses, personal investments or profit withdrawals. Use the historical setup mode: zero opening cash and zero opening shares, start at the earliest customer receipt, reconcile the net receipt total against the actual bank balance. Do not create fictitious entries to make the balance match. If a discrepancy exists, identify the real transaction before activation. All preexisting customer receipts/refunds are reused, not copied. The advanced setup supports a later cut-off and real carried-forward values; any change to pre-cutoff receipt history is blocked.
+
+## Accounting
+Single account, no cash wallet, no payment method selection or receipt files. Each debit, investment, personal expense, reimbursement and withdrawal is separately classified. Profit is the operating surplus before distributions. Split 50/50; odd paise remainder assigned to Sasi. A negative share after a genuine correction remains visible. Withdrawals are capped by positive remaining share and available bank balance after reimbursements/reserve. Full settlement checks the exact previewed partner amounts on the server. No bank transfer is initiated.
+
+Customer receipts use the existing payment correction workflow and its audit. After activation, batch deletion with receipts is blocked, including deletion of its parent customer. Finance writes are serialized by the existing shared guard and use a unique request key or expected edit version. Transaction corrections preserve before/after audit records.
+
+## Recovery
+Finance opening, creation and correction events are queued atomically in the existing backup outbox and stored as RAW JSON in Update History. Existing payment/batch events retain the receipt ledger. No new spreadsheet tab is required. Validate a complete replay against an isolated workbook and database before production; the backup worker must be stopped during recovery. Never reconnect an older restored outbox to a newer remote history without reconciliation. A finance audit is not a substitute for the database backup.
+
+## Reporting
+Date-filtered statements, opening/closing balance, credits, debits, expenses, withdrawals, and Excel-compatible CSV are implemented. Print uses the browser print dialog (Save PDF where available). Native XLSX/PDF generation, monthly closing and closed-period adjustment workflow, dedicated finance push notifications, analytics charts and production recovery validation remain outstanding. In-app low-funds warnings are not push notifications.
+
+## Gates
+- Candidate CI lint, frontend/backend tests and production build.
+- Verify finance migrations twice against disposable MySQL and an isolated fresh production restore; compare existing data.
+- Exercise partial collections, refunds, historical setup, correction, paid-batch deletion protection, duplicate requests, individual withdrawal, full settlement, reimbursements, and report sums. Test concurrent writes and stale client previews.
+- Check authorization/CSRF, mobile form usability and protected preview API against isolated backend (preview currently uses production API; do not write).
+- Verify Google Sheets event replay and backup restoration. No production migration, merge, or deployment before these gates.

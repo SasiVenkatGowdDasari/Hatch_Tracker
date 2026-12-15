@@ -30,6 +30,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Transactional
 class FinanceIntegrationTest {
     @Autowired AdminUserRepository admins;
+    @Autowired BusinessService business;
+    @Autowired com.hatchtracker.repository.PaymentRepository payments;
     @Autowired DataSource dataSource;
     @Autowired JdbcTemplate db;
     @Autowired WebApplicationContext context;
@@ -86,6 +88,22 @@ class FinanceIntegrationTest {
         initialize();
         mvc.perform(post("/api/finance/entries").with(user(new AdminPrincipal(owner))).with(csrf()).contentType("application/json").content(entry("finance-test-overdraw-1","WITHDRAWAL","Sasi",999999)))
             .andExpect(status().isBadRequest());
+    }
+    @Test void historicalSetupReconcilesReceiptsExactlyOnce() throws Exception{
+        var batch=business.create(new com.hatchtracker.controller.BusinessController.BatchInput(null,new com.hatchtracker.controller.BusinessController.CustomerInput(null,"CI village","9000000018","Finance","Customer"),100,day,day,"PAID",30,null));
+        var net=payments.findAllForOverview().stream().map(com.hatchtracker.entity.Payment::getReceivedAmount).reduce(java.math.BigDecimal.ZERO,java.math.BigDecimal::add);
+        assertTrue(net.signum()>0);
+        mvc.perform(post("/api/finance/historical-setup").with(user(new AdminPrincipal(owner))).with(csrf()).contentType("application/json").content("{\"actualBankBalance\":"+net.add(java.math.BigDecimal.ONE)+",\"confirmed\":true}")).andExpect(status().isConflict());
+        mvc.perform(post("/api/finance/historical-setup").with(user(new AdminPrincipal(owner))).with(csrf()).contentType("application/json").content("{\"actualBankBalance\":"+net+",\"confirmed\":true}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.balance").value(net.doubleValue())).andExpect(jsonPath("$.opening.bankBalance").value(0)).andExpect(jsonPath("$.withdrawals").value(0));
+        mvc.perform(get("/api/finance").with(user(new AdminPrincipal(owner)))).andExpect(status().isOk()).andExpect(jsonPath("$.balance").value(net.doubleValue()));
+        mvc.perform(post("/api/finance/historical-setup").with(user(new AdminPrincipal(owner))).with(csrf()).contentType("application/json").content("{\"actualBankBalance\":"+net+",\"confirmed\":true}")).andExpect(status().isConflict());
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,()->business.deleteBatch(batch.id(),true));
+    }
+    @Test void rejectsStaleSettlementPreview() throws Exception{
+        initialize();
+        mvc.perform(post("/api/finance/settle").with(user(new AdminPrincipal(owner))).with(csrf()).contentType("application/json").content("{\"requestKey\":\"finance-stale-settlement\",\"date\":\""+day+"\",\"reserve\":0,\"confirmed\":true,\"expectedNagababu\":4000,\"expectedSasi\":5000}")).andExpect(status().isConflict());
+        assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM finance_entries",Integer.class));
     }
     @Test void fullSettlementWritesBothPartners() throws Exception{
         initialize();
