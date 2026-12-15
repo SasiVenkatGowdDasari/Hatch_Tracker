@@ -89,6 +89,11 @@ function TestApp() {
 // ==========================================
 
 describe("App routing configuration", () => {
+    it.each(["/finance","/profile/payments"])("redirects admins away from %s",async path=>{
+        renderWithAuth(<TestApp/>,{auth:createAuthState("authenticated"),initialEntries:[path]});
+        expect(await screen.findByText("Administrator Dashboard")).toBeInTheDocument();
+        expect(screen.getByTestId("current-location")).toHaveTextContent("/dashboard");
+    });
 
     it.each([
         "authenticated",

@@ -2,7 +2,7 @@ import {formatDateTimeIST} from "../utils/displayTime";
 const moneyFormatter = new Intl.NumberFormat("en-IN", {style:"currency", currency:"INR", maximumFractionDigits:2, minimumFractionDigits:0});
 const money = value => value == null || value === "" || !Number.isFinite(Number(value)) ? "—" : moneyFormatter.format(Number(value));
 const statusNames = {PENDING:"Pending", PARTIAL:"Partially paid", PAID:"Paid", WAIVED:"Waived / Free"};
-const actionNames = {CORRECT:"Payment corrected", WAIVE:"Payment waived", REFUND:"Refund recorded", BATCH_EGGS:"Batch egg count corrected"};
+const actionNames = {DELIVERY_WITH_DUE:"Owner approved delivery with pending payment", CORRECT:"Payment corrected", WAIVE:"Payment waived", REFUND:"Refund recorded", BATCH_EGGS:"Batch egg count corrected"};
 const statusLabel = status => statusNames[status] || status || "—";
 const dateLabel = formatDateTimeIST;
 function parseSnapshot(value) {

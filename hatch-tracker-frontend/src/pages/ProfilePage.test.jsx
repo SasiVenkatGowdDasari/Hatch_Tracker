@@ -209,8 +209,9 @@ describe("ProfilePage business management", () => {
         ).toBeInTheDocument();
     });
 
-    it("links to payment history", () => {
-        renderProfile();
+    it("hides overall payments from admins",()=>{renderProfile();expect(screen.queryByRole("link",{name:/View Payment History/i})).not.toBeInTheDocument();expect(screen.queryByRole("heading",{name:"Overall payment overview"})).not.toBeInTheDocument();});
+    it("links to payment history for owner", () => {
+        renderProfile({admin:{...TEST_ADMIN,role:"OWNER"}});
         expect(screen.getByRole("link", {name:/View Payment History/i})).toHaveAttribute("href","/profile/payments");
     });
 
@@ -243,8 +244,8 @@ describe("ProfilePage business management", () => {
         expect(screen.queryByRole("link", {name: "Manage Admins"})).not.toBeInTheDocument();
     });
 
-    it("renders the overall payment summary heading", () => {
-        renderProfile();
+    it("renders the overall payment summary heading for owner", () => {
+        renderProfile({admin:{...TEST_ADMIN,role:"OWNER"}});
         expect(screen.getByRole("heading", {name: "Overall payment overview"})).toBeInTheDocument();
     });
 

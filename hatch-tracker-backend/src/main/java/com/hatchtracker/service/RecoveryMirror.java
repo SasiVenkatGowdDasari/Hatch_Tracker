@@ -55,6 +55,16 @@ public class RecoveryMirror {
     public void payment(long batch,long customer,String event,String why,long actor,Map<String,Object> before,Map<String,Object> after){
         if(!enabled)return;queue("PAYMENT",batch,event,row("",batch,customer,event,"",after.get("collected"),after.get("status"),why,actor,now(),json.writeValueAsString(before),json.writeValueAsString(after)));
     }
+    // Finance events are stored in the existing atomic recovery journal. No new remote tab is required.
+    private Map<String,Object> financeSnapshot(Map<String,Object> input){
+        Map<String,Object> out=new LinkedHashMap<>();input.forEach((k,x)->out.put(k,x==null?null:x instanceof Number?x:x.toString()));return out;
+    }
+    public void financeOpening(Map<String,Object> opening){
+        if(!enabled)return;queue("FINANCE",1,"OPENING",row("OPENING",1,json.writeValueAsString(financeSnapshot(opening)),"",now()));
+    }
+    public void financeEntry(Map<String,Object> entry,String event,Map<String,Object> audit){
+        if(!enabled)return;long id=((Number)entry.get("entry_id")).longValue();queue("FINANCE",id,event,row(event,id,json.writeValueAsString(financeSnapshot(entry)),audit==null?"":json.writeValueAsString(financeSnapshot(audit)),now()));
+    }
     public Map<String,Object> status(){
         if(!enabled)return Map.of("enabled",false,"pending",0,"synced",0);
         Map<String,Object> m=new LinkedHashMap<>();m.put("enabled",true);m.put("configured",sheetId!=null&&!sheetId.isBlank()&&credential!=null&&!credential.isBlank());
@@ -163,6 +173,8 @@ public class RecoveryMirror {
             else {if(c!=0)throw new IllegalStateException("Previously archived batch reappeared active; manual recovery required");int target=a==0?nextRow(active):a;grids.put("Active Batches",target);updates.add(valueRange("Active Batches",target,values));}
         }else if(type.equals("CUSTOMER")){
             var list=ids("Customers","Customer ID");int target=findRow(list,key);if(event.equals("CREATED")&&target!=0)throw new IllegalStateException("Reused customer ID; stop sync and investigate");if(target==0)target=nextRow(list);grids.put("Customers",target);updates.add(valueRange("Customers",target,values));
+            historyValues.addAll(Collections.nCopies(34,""));historyValues.add(json.writeValueAsString(values));
+        }else if(type.equals("FINANCE")){
             historyValues.addAll(Collections.nCopies(34,""));historyValues.add(json.writeValueAsString(values));
         }else{
             var list=ids("Payment History","Event ID");if(findRow(list,id)!=0)throw new IllegalStateException("Payment history exists without update event");int target=nextRow(list);grids.put("Payment History",target);values.set(0,id);while(values.size()<12)values.add("");updates.add(valueRange("Payment History",target,values));historyValues.addAll(Collections.nCopies(34,""));historyValues.add(json.writeValueAsString(values));

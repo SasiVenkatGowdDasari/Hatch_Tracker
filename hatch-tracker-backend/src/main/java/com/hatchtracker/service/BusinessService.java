@@ -18,6 +18,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class BusinessService {
     @org.springframework.beans.factory.annotation.Autowired private UpgradeJournal journal;
     @org.springframework.beans.factory.annotation.Autowired private RecoveryMirror mirror;
+    @org.springframework.beans.factory.annotation.Autowired private FinanceHistoryGuard financeHistory;
     private final CustomerRepository customers;
     private final IncubationBatchRepository batches;
     private final PaymentRepository payments;
@@ -86,7 +87,7 @@ public class BusinessService {
     @Transactional(isolation=Isolation.READ_COMMITTED)
     public BatchView create(BatchInput input) {
         guard();
-        if("WAIVED".equals(input.paymentStatus())) UpgradeJournal.owner();
+        if("WAIVED".equals(input.paymentStatus())||"PARTIAL".equals(input.paymentStatus())) UpgradeJournal.owner();
         checkRate(input.pricePerEgg(),null);
         if(input.totalEggs()>capacity().available()) throw new ResponseStatusException(HttpStatus.CONFLICT,"Insufficient incubator capacity.");
         if(input.receivedDate().isAfter(today())) throw new IllegalArgumentException("Received date cannot be in the future.");
@@ -129,6 +130,7 @@ public class BusinessService {
 
     @Transactional(isolation=Isolation.READ_COMMITTED)
     public BatchView editBatch(Long id, BatchEdit input) {
+        if(java.util.Set.of("COLLECT","PARTIAL","DELIVER").contains(input.action())||"PARTIAL".equals(input.paymentStatus())) UpgradeJournal.owner();
         guard();
         IncubationBatch b=batches.findById(id).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Batch not found."));
         // Payment-only collection, including legacy delivered batches with unpaid bills.
@@ -143,9 +145,13 @@ public class BusinessService {
         if(date.isAfter(today())||date.isBefore(b.getReceivedDate())) throw new IllegalArgumentException("Invalid event date.");
         if(input.pricePerEgg()!=null) {Payment existing=payments.findByBatch_Id(id).orElseThrow(); checkRate(input.pricePerEgg(),existing); boolean changed=existing.getPricePerEgg().intValueExact()!=input.pricePerEgg(); boolean custom=changed&&(input.pricePerEgg()!=25&&input.pricePerEgg()!=30 || existing.getPricePerEgg().intValueExact()!=25&&existing.getPricePerEgg().intValueExact()!=30); var before=custom?journal.snapshot(existing):null; existing.changePricePerEgg(input.pricePerEgg()); if(custom){payments.saveAndFlush(existing);journal.payment(existing,"CUSTOM_RATE","Custom rate updated before collection",before);}}
         Payment pay=payments.findByBatch_Id(id).orElseThrow();
+        var beforeDeliveryPayment="DELIVER".equals(input.action())&&Boolean.TRUE.equals(input.confirmOutstandingDelivery())?journal.snapshot(pay):null;
         String requested=input.paymentStatus()!=null?input.paymentStatus():input.action();
         if("PARTIAL".equals(requested)) pay.collect(input.amountReceived(),today(),false);
-        if("PAID".equals(requested) && pay.getPaymentStatus()!=com.hatchtracker.enums.PaymentStatus.PAID) pay.markAsPaid(today());
+        if("PAID".equals(requested) && pay.getPaymentStatus()!=com.hatchtracker.enums.PaymentStatus.PAID){
+            if(pay.getReceivedAmount().signum()>0) UpgradeJournal.owner();
+            pay.markAsPaid(today());
+        }
         if("PENDING".equals(requested)) pay.markAsPending();
         switch(input.action()) {
             case "PRICE" -> { if(input.pricePerEgg()==null) throw new IllegalArgumentException("Price is required."); }
@@ -170,10 +176,17 @@ public class BusinessService {
             case "DELIVER" -> {
                 if(b.getStatus()!=BatchStatus.HATCHED||b.getOccupiedEggs()!=0||input.count()==null) throw new IllegalArgumentException("Clear incubator and enter delivery count first.");
                 Payment deliveryPayment=payments.findByBatch_Id(id).orElseThrow();
-                if(!deliveryPayment.isSettled()) throw new IllegalArgumentException("Collect the full payment before recording delivery.");
+                boolean onCredit=!deliveryPayment.isSettled();
+                if(onCredit){
+                    if(!Boolean.TRUE.equals(input.confirmOutstandingDelivery()))throw new IllegalArgumentException("Full payment required unless the owner confirms delivery with outstanding payment.");
+                    UpgradeJournal.owner();
+                    if(deliveryPayment.getPaymentStatus()!=com.hatchtracker.enums.PaymentStatus.PARTIAL||deliveryPayment.getReceivedAmount().signum()<=0||deliveryPayment.getRemainingAmount().signum()<=0)
+                        throw new IllegalArgumentException("Record a positive partial payment before delivery with outstanding balance.");
+                }
                 HatchingRecord h=hatchings.findByBatch_Id(id).orElseThrow();
                 if(date.isBefore(b.getIncubationStartDate().plusDays(21))) throw new IllegalArgumentException("Delivery must be at least 21 days after incubation start.");
                 DeliveryRecord d=new DeliveryRecord(b); d.markAsDelivered(h.getHatchedChicks(),input.count(),h.getHatchingDate(),date,null); deliveries.save(d); b.setStatus(BatchStatus.DELIVERED);
+                if(onCredit){payments.saveAndFlush(deliveryPayment);journal.payment(deliveryPayment,"DELIVERY_WITH_DUE","Owner approved delivery with pending amount INR "+deliveryPayment.getRemainingAmount().toPlainString(),beforeDeliveryPayment);}
             }
             case "PAID", "PARTIAL", "PENDING" -> {}
 
@@ -197,13 +210,14 @@ public class BusinessService {
     @Transactional(isolation=Isolation.READ_COMMITTED)
     public BatchView correctPayment(Long id,PaymentCorrection in){
         UpgradeJournal.owner(); guard(); var b=batches.findById(id).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Batch not found."));
-        var p=payments.findByBatch_Id(id).orElseThrow(); String reason=UpgradeJournal.reason(in.reason()); var before=journal.snapshot(p);
+        var p=payments.findByBatch_Id(id).orElseThrow(); String reason=UpgradeJournal.reason(in.reason()); var before=journal.snapshot(p); var previousReceipts=p.getReceipts();
         switch(in.operation()){
             case "CORRECT" -> p.correct(in.pricePerEgg(),in.status(),in.amount(),in.paymentDate());
             case "REFUND" -> p.refund(in.amount(),in.paymentDate());
             case "WAIVE" -> p.waiveAfterRefund(p.getPricePerEgg().intValueExact());
             default -> throw new IllegalArgumentException("Unknown correction operation.");
         }
+        if(financeHistory!=null)financeHistory.correction(previousReceipts,p.getReceipts());
         payments.saveAndFlush(p); journal.payment(p,in.operation(),reason,before); return publish(b);
     }
     public Object paymentAudit(Long id){UpgradeJournal.owner(); return journal.paymentAudit(id);}
@@ -286,6 +300,7 @@ public class BusinessService {
     private void removeBatch(IncubationBatch b, boolean confirmed) {
         if (b.getOccupiedEggs()>0 && !confirmed) throw new ResponseStatusException(HttpStatus.CONFLICT,"Confirm physical removal before deleting occupied batches.");
         Long id=b.getId();
+        if(financeHistory!=null)payments.findByBatch_Id(id).ifPresent(financeHistory::deletion);
         if(mirror!=null) mirror.batch(view(b),"DELETED");
         videos.findByBatch_Id(id).ifPresent(v->{cloudVideo.cleanup(v.getPublicId(),true); videos.delete(v);});
         deliveries.findByBatch_Id(id).ifPresent(d->{cloudVideo.cleanupPhoto(d.getPhotoPublicId(),true);deliveries.delete(d);});
@@ -304,6 +319,7 @@ public class BusinessService {
         guard(); Customer c=customer(id);
         var owned=batches.findByCustomer_IdOrderByReceivedDateDesc(id);
         if (!confirmed && owned.stream().anyMatch(b->b.getOccupiedEggs()>0)) throw new ResponseStatusException(HttpStatus.CONFLICT,"Confirm physical removal of all occupied batches.");
+        if(financeHistory!=null)for(var b:owned)payments.findByBatch_Id(b.getId()).ifPresent(financeHistory::deletion);
         for (var b:owned) removeBatch(b,confirmed);
         if(mirror!=null) mirror.customer(view(c),"DELETED"); customers.delete(c); customers.flush();
     }
