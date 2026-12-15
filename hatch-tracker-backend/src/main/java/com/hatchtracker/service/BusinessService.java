@@ -144,6 +144,7 @@ public class BusinessService {
         if(date.isAfter(today())||date.isBefore(b.getReceivedDate())) throw new IllegalArgumentException("Invalid event date.");
         if(input.pricePerEgg()!=null) {Payment existing=payments.findByBatch_Id(id).orElseThrow(); checkRate(input.pricePerEgg(),existing); boolean changed=existing.getPricePerEgg().intValueExact()!=input.pricePerEgg(); boolean custom=changed&&(input.pricePerEgg()!=25&&input.pricePerEgg()!=30 || existing.getPricePerEgg().intValueExact()!=25&&existing.getPricePerEgg().intValueExact()!=30); var before=custom?journal.snapshot(existing):null; existing.changePricePerEgg(input.pricePerEgg()); if(custom){payments.saveAndFlush(existing);journal.payment(existing,"CUSTOM_RATE","Custom rate updated before collection",before);}}
         Payment pay=payments.findByBatch_Id(id).orElseThrow();
+        var beforeDeliveryPayment="DELIVER".equals(input.action())&&input.confirmOutstandingDelivery()?journal.snapshot(pay):null;
         String requested=input.paymentStatus()!=null?input.paymentStatus():input.action();
         if("PARTIAL".equals(requested)) pay.collect(input.amountReceived(),today(),false);
         if("PAID".equals(requested) && pay.getPaymentStatus()!=com.hatchtracker.enums.PaymentStatus.PAID) pay.markAsPaid(today());
@@ -171,10 +172,17 @@ public class BusinessService {
             case "DELIVER" -> {
                 if(b.getStatus()!=BatchStatus.HATCHED||b.getOccupiedEggs()!=0||input.count()==null) throw new IllegalArgumentException("Clear incubator and enter delivery count first.");
                 Payment deliveryPayment=payments.findByBatch_Id(id).orElseThrow();
-                if(!deliveryPayment.isSettled()) throw new IllegalArgumentException("Collect the full payment before recording delivery.");
+                boolean onCredit=!deliveryPayment.isSettled();
+                if(onCredit){
+                    if(!input.confirmOutstandingDelivery())throw new IllegalArgumentException("Full payment required unless the owner confirms delivery with outstanding payment.");
+                    UpgradeJournal.owner();
+                    if(deliveryPayment.getPaymentStatus()!=com.hatchtracker.enums.PaymentStatus.PARTIAL||deliveryPayment.getReceivedAmount().signum()<=0||deliveryPayment.getRemainingAmount().signum()<=0)
+                        throw new IllegalArgumentException("Record a positive partial payment before delivery with outstanding balance.");
+                }
                 HatchingRecord h=hatchings.findByBatch_Id(id).orElseThrow();
                 if(date.isBefore(b.getIncubationStartDate().plusDays(21))) throw new IllegalArgumentException("Delivery must be at least 21 days after incubation start.");
                 DeliveryRecord d=new DeliveryRecord(b); d.markAsDelivered(h.getHatchedChicks(),input.count(),h.getHatchingDate(),date,null); deliveries.save(d); b.setStatus(BatchStatus.DELIVERED);
+                if(onCredit){payments.saveAndFlush(deliveryPayment);journal.payment(deliveryPayment,"DELIVERY_WITH_DUE","Owner approved delivery with pending amount INR "+deliveryPayment.getRemainingAmount().toPlainString(),beforeDeliveryPayment);}
             }
             case "PAID", "PARTIAL", "PENDING" -> {}
 

@@ -7,3 +7,10 @@ CREATE TABLE IF NOT EXISTS backup_sync_outbox (
  lease_until DATETIME(6) NULL,synced_at DATETIME(6) NULL,last_error VARCHAR(200) NULL,
  INDEX idx_backup_due(status,next_attempt_at,outbox_id)
 ) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS payment_audit_history (
+ audit_id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, payment_id BIGINT NOT NULL,
+ batch_id BIGINT NOT NULL, actor_admin_id BIGINT NOT NULL, action_type VARCHAR(32) NOT NULL,
+ reason VARCHAR(500) NOT NULL, before_state JSON NOT NULL, after_state JSON NOT NULL,
+ occurred_at DATETIME(6) NOT NULL, INDEX idx_payment_audit_batch(batch_id,audit_id)
+) ENGINE=InnoDB;
