@@ -1,0 +1,99 @@
+package com.hatchtracker.service;
+
+import com.hatchtracker.controller.BusinessController.BatchEdit;
+import com.hatchtracker.controller.BusinessController.BatchInput;
+import com.hatchtracker.controller.BusinessController.CustomerInput;
+import com.hatchtracker.entity.AdminUser;
+import com.hatchtracker.enums.UserRole;
+import com.hatchtracker.repository.AdminUserRepository;
+import com.hatchtracker.security.AdminPrincipal;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import javax.sql.DataSource;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.context.WebApplicationContext;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+/** Only enabled against an explicitly provisioned disposable local test database. */
+@SpringBootTest
+@ActiveProfiles("test")
+@TestPropertySource(locations="classpath:application-test.properties",properties={"HT_SHEETS_ENABLED=false"})
+@EnabledIfEnvironmentVariable(named="HATCH_CANDLING_CI",matches="true")
+@Transactional
+class CandlingCorrectionIntegrationTest {
+    @Autowired BusinessService service;
+    @Autowired AdminUserRepository admins;
+    @Autowired DataSource dataSource;
+    @Autowired JdbcTemplate db;
+    @Autowired WebApplicationContext context;
+    MockMvc mvc;
+    AdminUser owner,admin;
+    BusinessService.BatchView batch;
+    LocalDate start;
+    @BeforeEach void setup() throws Exception {
+        try(var c=dataSource.getConnection()){
+            assertEquals("hatch_tracker_test",c.getCatalog());
+            assertTrue(c.getMetaData().getURL().startsWith("jdbc:mysql://localhost:3306/hatch_tracker_test"));
+        }
+        owner=admins.findAll().stream().filter(a->a.getRole()==UserRole.OWNER).findFirst().orElseThrow();
+        admin=admins.saveAndFlush(new AdminUser("CI Admin","9000000002",owner.getPasswordHash()));
+        assertEquals(UserRole.ADMIN,admin.getRole());
+        mvc=MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+        start=LocalDate.now(ZoneId.of("Asia/Kolkata")).minusDays(25);
+        batch=makeBatch("9000000003",100);
+        service.editBatch(batch.id(),new BatchEdit("CANDLE",start.plusDays(10),80,true,null,null,null));
+    }
+    BusinessService.BatchView makeBatch(String mobile,int eggs){
+        return service.create(new BatchInput(null,new CustomerInput(null,"CI village",mobile,"Test","Customer"),eggs,start,start,"PENDING",30,null));
+    }
+    String endpoint(){return "/api/batches/"+batch.id()+"/candling-correction";}
+    String body(int expected,int count){return "{\"expectedVeinedEggs\":"+expected+",\"veinedEggs\":"+count+",\"reason\":\"Count entry error\",\"confirmed\":true}";}
+    @Test void adminMayIncreaseAndOwnerMayDecrease() throws Exception{
+        mvc.perform(post(endpoint()).with(user(new AdminPrincipal(admin))).with(csrf()).contentType("application/json").content(body(80,85)))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.veinedEggs").value(85)).andExpect(jsonPath("$.occupiedEggs").value(85)).andExpect(jsonPath("$.totalEggs").value(100));
+        mvc.perform(post(endpoint()).with(user(new AdminPrincipal(owner))).with(csrf()).contentType("application/json").content(body(85,60)))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.veinedEggs").value(60)).andExpect(jsonPath("$.occupiedEggs").value(60));
+        var saved=service.batches("").stream().filter(b->b.id().equals(batch.id())).findFirst().orElseThrow();
+        assertEquals(0,batch.totalAmount().compareTo(saved.totalAmount()));
+        assertEquals(start.plusDays(10),saved.candlingDate());
+        assertEquals(batch.batchCode(),saved.batchCode());
+        mvc.perform(get("/api/batches/"+batch.id()+"/candling-audit").with(user(new AdminPrincipal(admin))))
+            .andExpect(status().isOk()).andExpect(jsonPath("$[0].new_veined_eggs").value(60)).andExpect(jsonPath("$[1].new_veined_eggs").value(85));
+    }
+    @Test void rejectsMissingCsrfAndAnonymousAccess() throws Exception{
+        mvc.perform(post(endpoint()).with(user(new AdminPrincipal(admin))).contentType("application/json").content(body(80,85))).andExpect(status().isForbidden());
+        mvc.perform(post(endpoint()).with(csrf()).contentType("application/json").content(body(80,85))).andExpect(status().isUnauthorized());
+        assertEquals(0L,db.queryForObject("SELECT COUNT(*) FROM candling_audit_history WHERE batch_id=?",Long.class,batch.id()));
+    }
+    @Test void rejectsStaleCount() throws Exception{
+        mvc.perform(post(endpoint()).with(user(new AdminPrincipal(owner))).with(csrf()).contentType("application/json").content(body(79,85))).andExpect(status().isConflict());
+        assertEquals(0L,db.queryForObject("SELECT COUNT(*) FROM candling_audit_history WHERE batch_id=?",Long.class,batch.id()));
+    }
+    @Test void rejectsCapacityOverflow() throws Exception{
+        makeBatch("9000000004",1920);
+        mvc.perform(post(endpoint()).with(user(new AdminPrincipal(admin))).with(csrf()).contentType("application/json").content(body(80,85))).andExpect(status().isConflict());
+    }
+    @Test void correctionAfterClearanceKeepsSlotsZero() throws Exception{
+        service.editBatch(batch.id(),new BatchEdit("HATCH",start.plusDays(21),60,true,null,null,null));
+        mvc.perform(post(endpoint()).with(user(new AdminPrincipal(admin))).with(csrf()).contentType("application/json").content(body(80,75)))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.occupiedEggs").value(0)).andExpect(jsonPath("$.hatchRate").value(80.0));
+    }
+    @Test void rejectsCountBelowRecordedChicks() throws Exception{
+        service.editBatch(batch.id(),new BatchEdit("HATCH",start.plusDays(21),60,true,null,null,null));
+        mvc.perform(post(endpoint()).with(user(new AdminPrincipal(owner))).with(csrf()).contentType("application/json").content(body(80,59))).andExpect(status().isBadRequest());
+    }
+}
