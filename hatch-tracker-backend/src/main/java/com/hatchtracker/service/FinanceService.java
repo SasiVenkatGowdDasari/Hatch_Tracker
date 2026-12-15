@@ -23,7 +23,7 @@ public class FinanceService {
     private final JsonMapper json=JsonMapper.builder().build();
     private static final BigDecimal Z=FinanceMath.ZERO;
     private static final Set<String> PARTNERS=Set.of("Nagababu","Sasi");
-    private static final Set<String> TYPES=Set.of("EXPENSE","WITHDRAWAL","INVESTMENT","PERSONAL_EXPENSE","REIMBURSEMENT");
+    private static final Set<String> TYPES=Set.of("EXPENSE","WITHDRAWAL");
     public FinanceService(JdbcTemplate db,PaymentRepository payments,AdminUserRepository admins,RecoveryMirror mirror){this.db=db;this.payments=payments;this.admins=admins;this.mirror=mirror;}
     public record Opening(LocalDate startDate,BigDecimal bankBalance,BigDecimal nagababuShare,BigDecimal sasiShare){}
     public record Setup(LocalDate startDate,BigDecimal bankBalance,BigDecimal nagababuShare,BigDecimal sasiShare,boolean confirmed){}
@@ -89,7 +89,7 @@ public class FinanceService {
         if(type==null||!TYPES.contains(type))throw new IllegalArgumentException("Invalid transaction type.");
         if(!type.equals("EXPENSE")){UpgradeJournal.owner();if(partner==null||!PARTNERS.contains(partner))throw new IllegalArgumentException("Select a partner.");}
         if(type.equals("WITHDRAWAL"))FinanceMath.validateWithdrawal(amount,partner(s,partner).remaining(),FinanceMath.available(s.balance(),s.liabilities(),reserve));
-        if(type.equals("REIMBURSEMENT")&&(amount.compareTo(partner(s,partner).reimbursementDue())>0||amount.compareTo(s.balance())>0))throw new IllegalArgumentException("Reimbursement exceeds amount due or bank balance.");
+
     }
     private boolean existing(String k){return Boolean.TRUE.equals(db.queryForObject("SELECT COUNT(*)>0 FROM finance_entries WHERE request_key=?",Boolean.class,k));}
     private void insert(String k,String type,String partner,BigDecimal amount,LocalDate date,String reason,String notes){

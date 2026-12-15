@@ -20,6 +20,11 @@ describe("finance interface",()=>{
  it("shows full dates and opens edit form for owner",async()=>{
     show({configured:true,owner:true,opening:{startDate:"2026-12-01",bankBalance:10000},balance:8500,collections:0,refunds:0,expenses:1500,profit:-1500,withdrawals:0,outstanding:0,liabilities:0,partners:[{name:"Nagababu",allocated:4250,remaining:4250,withdrawn:0,reimbursementDue:0},{name:"Sasi",allocated:4250,remaining:4250,withdrawn:0,reimbursementDue:0}],entries:[entry]});
     expect(await screen.findByText("13/12/2026")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button",{name:"+ Add business expense"}));
+    const types=screen.getByLabelText("Type",{selector:"form select"});
+    expect(Array.from(types.options).map(o=>o.textContent)).toEqual(["Business expense","Partner share"]);
+    expect(screen.queryByRole("button",{name:"Partner transactions"})).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button",{name:"Cancel"}));
     fireEvent.click(screen.getByRole("button",{name:"Edit"}));
     expect(screen.getByRole("heading",{name:"Edit transaction"})).toBeInTheDocument();
     expect(screen.getByLabelText("Amount (₹)")).toHaveValue(1500);

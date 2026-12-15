@@ -85,6 +85,14 @@ class FinanceIntegrationTest {
         mvc.perform(post("/api/finance/entries").with(user(new AdminPrincipal(owner))).with(csrf()).contentType("application/json").content(body)).andExpect(status().isConflict());
         assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM finance_entries",Integer.class));
     }
+    @Test void rejectsUnneededManualTransactionTypes() throws Exception{
+        initialize();
+        for(String type:java.util.List.of("INVESTMENT","PERSONAL_EXPENSE","REIMBURSEMENT")){
+            mvc.perform(post("/api/finance/entries").with(user(new AdminPrincipal(owner))).with(csrf()).contentType("application/json").content(entry("finance-disabled-"+type,type,"Nagababu",100)))
+                .andExpect(status().isBadRequest());
+        }
+        assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM finance_entries",Integer.class));
+    }
     @Test void rejectsOverdraw() throws Exception{
         initialize();
         mvc.perform(post("/api/finance/entries").with(user(new AdminPrincipal(owner))).with(csrf()).contentType("application/json").content(entry("finance-test-overdraw-1","WITHDRAWAL","Sasi",999999)))

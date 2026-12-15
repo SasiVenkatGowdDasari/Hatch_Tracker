@@ -24,3 +24,6 @@ Date-filtered statements, opening/closing balance, credits, debits, expenses, wi
 
 ## Delivery with outstanding payment
 Owner may approve delivery after positive partial collection, with explicit confirmation. Admin must settle payment first (previous waiver remains valid). Delivery status stays independent of payment status. Record approval in existing payment audit and recovery history, retain outstanding amount in the customer and batch views, and collect later through existing receipt endpoint. Do not create a finance credit for unpaid amounts. No additional schema migration required.
+
+## Simplified transaction scope (owner request)
+New manual transactions limited to business expenses and partner share withdrawals. No investments, personal expenses or reimbursements can be created through the UI or API. Historical types remain readable, included in balance calculations and correctable if already present; no records deleted. Customer credits/refunds remain automatic. No schema change. Retain withdrawal limits, reserve, full settlement, audit, statements and bank reconciliation.
