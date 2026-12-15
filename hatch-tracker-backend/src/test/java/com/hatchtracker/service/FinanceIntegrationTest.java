@@ -1,0 +1,96 @@
+package com.hatchtracker.service;
+
+import com.hatchtracker.entity.AdminUser;
+import com.hatchtracker.enums.UserRole;
+import com.hatchtracker.repository.AdminUserRepository;
+import com.hatchtracker.security.AdminPrincipal;
+import java.time.*;
+import javax.sql.DataSource;
+import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.context.WebApplicationContext;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+@SpringBootTest
+@ActiveProfiles("test")
+@TestPropertySource(locations="classpath:application-test.properties",properties={"HT_SHEETS_ENABLED=false"})
+@EnabledIfEnvironmentVariable(named="HATCH_FINANCE_CI",matches="true")
+@Transactional
+class FinanceIntegrationTest {
+    @Autowired AdminUserRepository admins;
+    @Autowired DataSource dataSource;
+    @Autowired JdbcTemplate db;
+    @Autowired WebApplicationContext context;
+    MockMvc mvc;
+    AdminUser owner,admin;
+    LocalDate day;
+    @BeforeEach void setup() throws Exception{
+        try(var c=dataSource.getConnection()){
+            assertEquals("hatch_tracker_test",c.getCatalog());
+            assertTrue(c.getMetaData().getURL().startsWith("jdbc:mysql://localhost:3306/hatch_tracker_test"));
+        }
+        assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM finance_opening",Integer.class));
+        owner=admins.findAll().stream().filter(a->a.getRole()==UserRole.OWNER).findFirst().orElseThrow();
+        admin=admins.saveAndFlush(new AdminUser("Finance CI Admin","9000000017",owner.getPasswordHash()));
+        mvc=MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+        day=LocalDate.now(ZoneId.of("Asia/Kolkata"));
+    }
+    String setupBody(){return "{\"startDate\":\""+day+"\",\"bankBalance\":10000,\"nagababuShare\":5000,\"sasiShare\":5000,\"confirmed\":true}";}
+    void initialize() throws Exception{
+        mvc.perform(post("/api/finance/setup").with(user(new AdminPrincipal(owner))).with(csrf()).contentType("application/json").content(setupBody()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.configured").value(true));
+    }
+    String entry(String key,String type,String partner,int amount){return "{\"requestKey\":\""+key+"\",\"type\":\""+type+"\",\"partner\":\""+partner+"\",\"amount\":"+amount+",\"date\":\""+day+"\",\"reason\":\"CI test\",\"notes\":\"\",\"reserve\":0}";}
+    @Test void anonymousAndAdminSetupDenied() throws Exception{
+        mvc.perform(get("/api/finance")).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/finance/setup").with(user(new AdminPrincipal(admin))).with(csrf()).contentType("application/json").content(setupBody())).andExpect(status().isForbidden());
+    }
+    @Test void independentWithdrawalsAndAuditEdit() throws Exception{
+        initialize();
+        mvc.perform(post("/api/finance/entries").with(user(new AdminPrincipal(owner))).with(csrf()).contentType("application/json").content(entry("finance-test-withdraw-n","WITHDRAWAL","Nagababu",2000)))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.partners[0].withdrawn").value(2000));
+        mvc.perform(post("/api/finance/entries").with(user(new AdminPrincipal(owner))).with(csrf()).contentType("application/json").content(entry("finance-test-withdraw-s","WITHDRAWAL","Sasi",500)))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.partners[1].withdrawn").value(500)).andExpect(jsonPath("$.withdrawals").value(2500));
+        long id=db.queryForObject("SELECT entry_id FROM finance_entries WHERE request_key='finance-test-withdraw-s'",Long.class);
+        mvc.perform(put("/api/finance/entries/"+id).with(user(new AdminPrincipal(owner))).with(csrf()).contentType("application/json").content("{\"expectedVersion\":0,\"amount\":400,\"date\":\""+day+"\",\"reason\":\"Withdrawal\",\"notes\":\"\",\"correctionReason\":\"Entry mistake\"}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.withdrawals").value(2400));
+        mvc.perform(get("/api/finance/audit").with(user(new AdminPrincipal(owner)))).andExpect(status().isOk()).andExpect(jsonPath("$[0].reason").value("Entry mistake"));
+    }
+    @Test void adminMayExpenseButCannotWithdraw() throws Exception{
+        initialize();
+        mvc.perform(post("/api/finance/entries").with(user(new AdminPrincipal(admin))).with(csrf()).contentType("application/json").content(entry("finance-test-expense-1","EXPENSE","Nagababu",1000)))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.expenses").value(1000)).andExpect(jsonPath("$.partners").isEmpty());
+        mvc.perform(post("/api/finance/entries").with(user(new AdminPrincipal(admin))).with(csrf()).contentType("application/json").content(entry("finance-test-withdraw-a","WITHDRAWAL","Nagababu",500)))
+            .andExpect(status().isForbidden());
+    }
+    @Test void noDuplicateExpense() throws Exception{
+        initialize();
+        String body=entry("finance-test-expense-2","EXPENSE","Nagababu",1000);
+        mvc.perform(post("/api/finance/entries").with(user(new AdminPrincipal(owner))).with(csrf()).contentType("application/json").content(body)).andExpect(status().isOk());
+        mvc.perform(post("/api/finance/entries").with(user(new AdminPrincipal(owner))).with(csrf()).contentType("application/json").content(body)).andExpect(status().isConflict());
+        assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM finance_entries",Integer.class));
+    }
+    @Test void rejectsOverdraw() throws Exception{
+        initialize();
+        mvc.perform(post("/api/finance/entries").with(user(new AdminPrincipal(owner))).with(csrf()).contentType("application/json").content(entry("finance-test-overdraw-1","WITHDRAWAL","Sasi",999999)))
+            .andExpect(status().isBadRequest());
+    }
+    @Test void fullSettlementWritesBothPartners() throws Exception{
+        initialize();
+        mvc.perform(post("/api/finance/settle").with(user(new AdminPrincipal(owner))).with(csrf()).contentType("application/json").content("{\"requestKey\":\"finance-test-settlement\",\"date\":\""+day+"\",\"reserve\":0,\"confirmed\":true}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.partners[0].remaining").value(0)).andExpect(jsonPath("$.partners[1].remaining").value(0));
+        assertEquals(2,db.queryForObject("SELECT COUNT(*) FROM finance_entries",Integer.class));
+    }
+}
