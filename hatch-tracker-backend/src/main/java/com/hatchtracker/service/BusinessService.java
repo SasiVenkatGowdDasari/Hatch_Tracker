@@ -144,7 +144,7 @@ public class BusinessService {
         if(date.isAfter(today())||date.isBefore(b.getReceivedDate())) throw new IllegalArgumentException("Invalid event date.");
         if(input.pricePerEgg()!=null) {Payment existing=payments.findByBatch_Id(id).orElseThrow(); checkRate(input.pricePerEgg(),existing); boolean changed=existing.getPricePerEgg().intValueExact()!=input.pricePerEgg(); boolean custom=changed&&(input.pricePerEgg()!=25&&input.pricePerEgg()!=30 || existing.getPricePerEgg().intValueExact()!=25&&existing.getPricePerEgg().intValueExact()!=30); var before=custom?journal.snapshot(existing):null; existing.changePricePerEgg(input.pricePerEgg()); if(custom){payments.saveAndFlush(existing);journal.payment(existing,"CUSTOM_RATE","Custom rate updated before collection",before);}}
         Payment pay=payments.findByBatch_Id(id).orElseThrow();
-        var beforeDeliveryPayment="DELIVER".equals(input.action())&&input.confirmOutstandingDelivery()?journal.snapshot(pay):null;
+        var beforeDeliveryPayment="DELIVER".equals(input.action())&&Boolean.TRUE.equals(input.confirmOutstandingDelivery())?journal.snapshot(pay):null;
         String requested=input.paymentStatus()!=null?input.paymentStatus():input.action();
         if("PARTIAL".equals(requested)) pay.collect(input.amountReceived(),today(),false);
         if("PAID".equals(requested) && pay.getPaymentStatus()!=com.hatchtracker.enums.PaymentStatus.PAID) pay.markAsPaid(today());
@@ -174,7 +174,7 @@ public class BusinessService {
                 Payment deliveryPayment=payments.findByBatch_Id(id).orElseThrow();
                 boolean onCredit=!deliveryPayment.isSettled();
                 if(onCredit){
-                    if(!input.confirmOutstandingDelivery())throw new IllegalArgumentException("Full payment required unless the owner confirms delivery with outstanding payment.");
+                    if(!Boolean.TRUE.equals(input.confirmOutstandingDelivery()))throw new IllegalArgumentException("Full payment required unless the owner confirms delivery with outstanding payment.");
                     UpgradeJournal.owner();
                     if(deliveryPayment.getPaymentStatus()!=com.hatchtracker.enums.PaymentStatus.PARTIAL||deliveryPayment.getReceivedAmount().signum()<=0||deliveryPayment.getRemainingAmount().signum()<=0)
                         throw new IllegalArgumentException("Record a positive partial payment before delivery with outstanding balance.");
