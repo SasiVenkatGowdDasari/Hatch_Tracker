@@ -64,6 +64,7 @@ jobs:
         env:
           MYSQL_CONTAINER: ${{ job.services.mysql.id }}
         run: |
+          docker exec -i -e MYSQL_PWD="$HATCH_TEST_DB_PASSWORD" "$MYSQL_CONTAINER" mysql -u hatch_test hatch_tracker_test < database/test-fixtures/finance-recovery-outbox.sql
           for attempt in 1 2; do
             docker exec -i -e MYSQL_PWD="$HATCH_TEST_DB_PASSWORD" "$MYSQL_CONTAINER" mysql -u hatch_test hatch_tracker_test < database/migrations/MODULE16_V1_1_4_CANDLING.sql
             docker exec -i -e MYSQL_PWD="$HATCH_TEST_DB_PASSWORD" "$MYSQL_CONTAINER" mysql -u hatch_test hatch_tracker_test < database/migrations/MODULE17_V1_2_0_FINANCE.sql
