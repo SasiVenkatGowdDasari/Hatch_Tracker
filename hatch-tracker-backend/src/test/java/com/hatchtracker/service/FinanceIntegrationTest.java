@@ -31,6 +31,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class FinanceIntegrationTest {
     @Autowired AdminUserRepository admins;
     @Autowired BusinessService business;
+    @Autowired RecoveryMirror mirror;
     @Autowired com.hatchtracker.repository.PaymentRepository payments;
     @Autowired DataSource dataSource;
     @Autowired JdbcTemplate db;
@@ -99,6 +100,19 @@ class FinanceIntegrationTest {
         mvc.perform(get("/api/finance").with(user(new AdminPrincipal(owner)))).andExpect(status().isOk()).andExpect(jsonPath("$.balance").value(net.doubleValue()));
         mvc.perform(post("/api/finance/historical-setup").with(user(new AdminPrincipal(owner))).with(csrf()).contentType("application/json").content("{\"actualBankBalance\":"+net+",\"confirmed\":true}")).andExpect(status().isConflict());
         assertThrows(org.springframework.web.server.ResponseStatusException.class,()->business.deleteBatch(batch.id(),true));
+    }
+    @Test void financeRecoveryEventsRetainOpeningEntryAndCorrection() throws Exception{
+        org.springframework.test.util.ReflectionTestUtils.setField(mirror,"enabled",true);
+        try{
+            initialize();
+            mvc.perform(post("/api/finance/entries").with(user(new AdminPrincipal(owner))).with(csrf()).contentType("application/json").content(entry("finance-recovery-expense","EXPENSE","Nagababu",1000))).andExpect(status().isOk());
+            long id=db.queryForObject("SELECT entry_id FROM finance_entries WHERE request_key='finance-recovery-expense'",Long.class);
+            mvc.perform(put("/api/finance/entries/"+id).with(user(new AdminPrincipal(owner))).with(csrf()).contentType("application/json").content("{\"expectedVersion\":0,\"amount\":900,\"date\":\""+day+"\",\"reason\":\"Electricity\",\"notes\":\"\",\"correctionReason\":\"Correct amount\"}")).andExpect(status().isOk());
+            var events=db.queryForList("SELECT event_type,payload FROM backup_sync_outbox WHERE aggregate_type='FINANCE' ORDER BY outbox_id");
+            assertEquals(3,events.size());assertEquals("OPENING",events.get(0).get("event_type"));assertEquals("CREATED",events.get(1).get("event_type"));assertEquals("CORRECTED",events.get(2).get("event_type"));
+            assertTrue(events.get(2).get("payload").toString().contains("Correct amount"));
+            assertTrue(events.get(2).get("payload").toString().contains("finance-recovery-expense"));
+        }finally{org.springframework.test.util.ReflectionTestUtils.setField(mirror,"enabled",false);}
     }
     @Test void rejectsStaleSettlementPreview() throws Exception{
         initialize();

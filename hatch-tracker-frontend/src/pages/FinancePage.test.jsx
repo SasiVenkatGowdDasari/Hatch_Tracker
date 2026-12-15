@@ -1,0 +1,27 @@
+import {render,screen,fireEvent} from "@testing-library/react";
+import {MemoryRouter} from "react-router-dom";
+import {beforeEach,describe,it,expect,vi} from "vitest";
+import FinancePage from "./FinancePage";
+import {getFinance} from "../services/financeService";
+vi.mock("../services/financeService",()=>({getFinance:vi.fn(),setupFinance:vi.fn(),historicalSetupFinance:vi.fn(),addFinance:vi.fn(),correctFinance:vi.fn(),settleFinance:vi.fn(),getFinanceAudit:vi.fn()}));
+const entry={key:"F:1",id:1,version:0,type:"EXPENSE",name:"Electricity",amount:1500,date:"2026-12-13",notes:"",included:true,balance:8500};
+function show(data){getFinance.mockResolvedValue(data);return render(<MemoryRouter><FinancePage/></MemoryRouter>);}
+describe("finance interface",()=>{
+ beforeEach(()=>vi.clearAllMocks());
+ it("requires historical bank balance agreement",async()=>{
+    show({configured:false,owner:true,entries:[{key:"P:1",type:"COLLECTION",amount:3000,date:"2026-12-01",name:"Customer",included:false}]});
+    const activate=await screen.findByRole("button",{name:"Activate historical finance"});
+    expect(activate).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Actual business bank balance (₹)"),{target:{value:"2999"}});
+    expect(activate).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Actual business bank balance (₹)"),{target:{value:"3000"}});
+    expect(activate).toBeEnabled();
+ });
+ it("shows full dates and opens edit form for owner",async()=>{
+    show({configured:true,owner:true,opening:{startDate:"2026-12-01",bankBalance:10000},balance:8500,collections:0,refunds:0,expenses:1500,profit:-1500,withdrawals:0,outstanding:0,liabilities:0,partners:[{name:"Nagababu",allocated:4250,remaining:4250,withdrawn:0,reimbursementDue:0},{name:"Sasi",allocated:4250,remaining:4250,withdrawn:0,reimbursementDue:0}],entries:[entry]});
+    expect(await screen.findByText("13/12/2026")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button",{name:"Edit"}));
+    expect(screen.getByRole("heading",{name:"Edit transaction"})).toBeInTheDocument();
+    expect(screen.getByLabelText("Amount (₹)")).toHaveValue(1500);
+ });
+});
