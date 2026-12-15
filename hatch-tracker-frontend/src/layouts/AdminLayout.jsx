@@ -5,7 +5,7 @@ import {connectPush} from "../services/pushAccount";
 import { Link, Outlet, NavLink, useLocation } from "react-router-dom";
 
 import {
-    LayoutDashboard, Users, Globe,
+    LayoutDashboard, Users, Globe, Wallet,
     UserRound
 } from "lucide-react";
 
@@ -51,6 +51,7 @@ export default function AdminLayout() {
                     </Link>
 
 
+                    <Link to="/finance" className="glass-action desktop-customer-view">Finance</Link>
                     <Link to="/" className="glass-action desktop-customer-view">Customer view</Link>
                     {/* Profile button */}
 
@@ -79,7 +80,7 @@ export default function AdminLayout() {
             </main>
 
 
-            <nav className="mobile-dock" aria-label="Mobile navigation">{[["/",Globe,"Customer view"],["/dashboard",LayoutDashboard,"Home"],["/customers",Users,"Customers"],["/profile",UserRound,"Profile"]].map(([to,Icon,label])=><NavLink end={to==="/dashboard"||to==="/"} key={to} to={to} className={({isActive})=>isActive?"dock-active":""}><Icon size={22}/><span>{label}</span></NavLink>)}</nav>
+            <nav className="mobile-dock" aria-label="Mobile navigation">{[["/",Globe,"Customer view"],["/dashboard",LayoutDashboard,"Home"],["/customers",Users,"Customers"],["/finance",Wallet,"Finance"],["/profile",UserRound,"Profile"]].map(([to,Icon,label])=><NavLink end={to==="/dashboard"||to==="/"} key={to} to={to} className={({isActive})=>isActive?"dock-active":""}><Icon size={22}/><span>{label}</span></NavLink>)}</nav>
             {/* Common footer */}
 
             <footer className="px-4 py-6 text-center text-xs text-slate-500">

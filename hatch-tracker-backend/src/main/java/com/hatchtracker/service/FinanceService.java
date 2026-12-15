@@ -71,11 +71,11 @@ public class FinanceService {
         }
         BigDecimal balance=o.bankBalance();var result=new ArrayList<Entry>();
         for(var e:rows){if(e.included())balance=balance.add(cash(e));result.add(new Entry(e.key(),e.id(),e.version(),e.type(),e.partner(),e.name(),e.batchCode(),e.amount(),e.date(),e.notes(),e.included(),e.included()?balance:null));}
-        return new Summary(true,owner,o,balance,collections,refunds,expenses,profit,withdrawals,outstanding,liabilities,owner?List.copyOf(partners):List.of(),List.copyOf(result));
+        return new Summary(true,owner,owner?o:new Opening(o.startDate(),o.bankBalance(),null,null),balance,collections,refunds,expenses,profit,withdrawals,outstanding,liabilities,owner?List.copyOf(partners):List.of(),List.copyOf(result));
     }
     private Partner partner(Summary s,String p){return s.partners().stream().filter(x->x.name().equals(p)).findFirst().orElseThrow(()->new IllegalArgumentException("Select a valid partner."));}
     private void validate(String type,String partner,BigDecimal amount,Summary s,BigDecimal reserve){
-        if(!TYPES.contains(type))throw new IllegalArgumentException("Invalid transaction type.");
+        if(type==null||!TYPES.contains(type))throw new IllegalArgumentException("Invalid transaction type.");
         if(!type.equals("EXPENSE")){UpgradeJournal.owner();if(partner==null||!PARTNERS.contains(partner))throw new IllegalArgumentException("Select a partner.");}
         if(type.equals("WITHDRAWAL"))FinanceMath.validateWithdrawal(amount,partner(s,partner).remaining(),FinanceMath.available(s.balance(),s.liabilities(),reserve));
         if(type.equals("REIMBURSEMENT")&&(amount.compareTo(partner(s,partner).reimbursementDue())>0||amount.compareTo(s.balance())>0))throw new IllegalArgumentException("Reimbursement exceeds amount due or bank balance.");

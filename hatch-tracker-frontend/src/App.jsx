@@ -11,6 +11,7 @@ import LoginPage from "./pages/LoginPage";
 import DashboardPage from "./pages/DashboardPage";
 import BusinessPage from "./pages/BusinessPage";
 import PaymentHistoryPage from "./pages/PaymentHistoryPage";
+import FinancePage from "./pages/FinancePage";
 import BatchRegisterPage from "./pages/BatchRegisterPage";
 import ManageAdminsPage from "./pages/ManageAdminsPage";
 import ProfilePage from "./pages/ProfilePage";
@@ -66,6 +67,7 @@ export default function App() {
 
                     <Route path="/profile/admins" element={<ManageAdminsPage />} />
                     <Route path="/profile/batches" element={<BatchRegisterPage />} />
+                    <Route path="/finance" element={<FinancePage />} />
                     <Route path="/profile/payments" element={<PaymentHistoryPage />} />
                     <Route path="/customers/new" element={<BusinessPage key="new" register />} />
                     <Route path="/customers" element={<BusinessPage key="manage" />} />
