@@ -35,5 +35,12 @@ public class UpgradeJournal {
         mirror.payment(p.getBatch().getId(),p.getBatch().getCustomer().getId(),operation,why,actor,before,after);
     }
     void dates(Long batch,LocalDate oldReceived,LocalDate received,LocalDate oldStart,LocalDate start,String why){db.update("INSERT INTO batch_date_audit_history(batch_id,actor_admin_id,reason,old_received_date,new_received_date,old_start_date,new_start_date,occurred_at) VALUES(?,?,?,?,?,?,?,?)",batch,actor().getAdminId(),why,oldReceived,received,oldStart,start,Timestamp.from(Instant.now()));}
+    void candling(Long batch,int oldCount,int newCount,int oldOccupied,int newOccupied,String why){
+        var p=actor();
+        db.update("INSERT INTO candling_audit_history(batch_id,actor_admin_id,old_veined_eggs,new_veined_eggs,old_occupied_eggs,new_occupied_eggs,reason,occurred_at) VALUES(?,?,?,?,?,?,?,?)",batch,p.getAdminId(),oldCount,newCount,oldOccupied,newOccupied,why,Timestamp.from(Instant.now()));
+    }
+    Object candlingAudit(Long id){
+        return db.queryForList("SELECT audit_id,actor_admin_id,old_veined_eggs,new_veined_eggs,old_occupied_eggs,new_occupied_eggs,reason,occurred_at FROM candling_audit_history WHERE batch_id=? ORDER BY audit_id DESC",id);
+    }
     Object paymentAudit(Long id){return db.queryForList("SELECT audit_id,actor_admin_id,action_type,reason,before_state,after_state,occurred_at FROM payment_audit_history WHERE batch_id=? ORDER BY audit_id DESC",id);}
 }

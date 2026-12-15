@@ -43,6 +43,9 @@ public class BusinessController {
     }
     @PostMapping("/batches/{id}/payment-correction") public Object correctPayment(@PathVariable Long id,@Valid @RequestBody PaymentCorrection input){return service.correctPayment(id,input);}
     @PostMapping("/batches/{id}/date-correction") public Object correctDates(@PathVariable Long id,@Valid @RequestBody DateCorrection input){return service.correctDates(id,input);}
+    public record CandlingCorrection(@NotNull @Min(0) @Max(2000) Integer expectedVeinedEggs,@NotNull @Min(0) @Max(2000) Integer veinedEggs,@NotBlank @Size(max=500) String reason, @AssertTrue boolean confirmed) {}
+    @PostMapping("/batches/{id}/candling-correction") public Object correctCandling(@PathVariable Long id,@Valid @RequestBody CandlingCorrection input){return service.correctCandling(id,input);}
+    @GetMapping("/batches/{id}/candling-audit") public Object candlingAudit(@PathVariable Long id){return service.candlingAudit(id);}
     @GetMapping("/batches/{id}/payment-audit") public Object paymentAudit(@PathVariable Long id){return service.paymentAudit(id);}
     @GetMapping("/dashboard") public Object dashboard() { return service.dashboard(); }
     @GetMapping("/capacity") public Object capacity() { return service.capacity(); }

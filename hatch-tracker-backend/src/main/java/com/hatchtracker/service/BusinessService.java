@@ -252,6 +252,37 @@ public class BusinessService {
         if(eggsChanged) journal.payment(p,"BATCH_EGGS",reason,before);
         return publish(b);
     }
+    /** Correct the existing candling record without changing billing, dates or batch status. */
+    @Transactional(isolation=Isolation.READ_COMMITTED)
+    public BatchView correctCandling(Long id,CandlingCorrection in){
+        UpgradeJournal.actor(); guard();
+        var b=batches.findById(id).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Batch not found."));
+        if(in==null||in.expectedVeinedEggs()==null||in.veinedEggs()==null||!in.confirmed())
+            throw new IllegalArgumentException("Confirm the corrected physical egg count.");
+        String reason=UpgradeJournal.reason(in.reason());
+        var c=candlings.findByBatch_Id(id).orElseThrow(()->new ResponseStatusException(HttpStatus.CONFLICT,"Record candling before making a correction."));
+        int old=c.getVeinedEggs(), corrected=in.veinedEggs(), oldOccupied=b.getOccupiedEggs();
+        if(old!=in.expectedVeinedEggs()) throw new ResponseStatusException(HttpStatus.CONFLICT,"Candling has changed. Close this form and refresh the batch.");
+        var h=hatchings.findByBatch_Id(id).orElse(null);
+        if((b.getStatus()==BatchStatus.HATCHED||b.getStatus()==BatchStatus.DELIVERED)&&h==null)
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Recorded hatching result is missing. Review the batch before correcting.");
+        int occupied=CandlingCorrectionPolicy.occupied(b.getStatus(),b.getIncubatorClearedAt()!=null,b.getTotalEggs(),old,corrected,h==null?null:h.getHatchedChicks(),oldOccupied);
+        if(occupied>oldOccupied && batches.calculateTotalOccupiedEggs()-oldOccupied+occupied>2000)
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Insufficient incubator capacity for corrected eggs.");
+        c.setVeinedEggs(corrected);
+        b.setOccupiedEggs(occupied);
+        candlings.saveAndFlush(c);
+        batches.saveAndFlush(b);
+        journal.candling(id,old,corrected,oldOccupied,occupied,reason);
+        BatchView result=view(b);
+        if(mirror!=null) mirror.batch(result,"CANDLING_CORRECTED");
+        return result;
+    }
+    public Object candlingAudit(Long id){
+        UpgradeJournal.actor();
+        if(!batches.existsById(id)) throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Batch not found.");
+        return journal.candlingAudit(id);
+    }
     private void removeBatch(IncubationBatch b, boolean confirmed) {
         if (b.getOccupiedEggs()>0 && !confirmed) throw new ResponseStatusException(HttpStatus.CONFLICT,"Confirm physical removal before deleting occupied batches.");
         Long id=b.getId();
