@@ -2,7 +2,7 @@ import {render,screen,fireEvent} from "@testing-library/react";
 import {MemoryRouter} from "react-router-dom";
 import {beforeEach,describe,it,expect,vi} from "vitest";
 import FinancePage from "./FinancePage";
-import {getFinance} from "../services/financeService";
+import {getFinance,settleFinance} from "../services/financeService";
 vi.mock("../services/financeService",()=>({getFinance:vi.fn(),setupFinance:vi.fn(),historicalSetupFinance:vi.fn(),addFinance:vi.fn(),correctFinance:vi.fn(),settleFinance:vi.fn(),getFinanceAudit:vi.fn()}));
 const entry={key:"F:1",id:1,version:0,type:"EXPENSE",name:"Electricity",amount:1500,date:"2026-12-13",notes:"",included:true,balance:8500};
 function show(data){getFinance.mockResolvedValue(data);return render(<MemoryRouter><FinancePage/></MemoryRouter>);}
@@ -16,6 +16,18 @@ describe("finance interface",()=>{
     expect(activate).toBeDisabled();
     fireEvent.change(screen.getByLabelText("Actual business bank balance (₹)"),{target:{value:"3000"}});
     expect(activate).toBeEnabled();
+ });
+ it("updates distribution preview immediately and submits adjusted shares",async()=>{
+    const d={configured:true,owner:true,opening:{startDate:"2026-12-01",bankBalance:0},balance:1231,collections:2354,refunds:0,expenses:1000,profit:1354,withdrawals:123,outstanding:7860,liabilities:0,partners:[{name:"Nagababu",allocated:677,remaining:554,withdrawn:123},{name:"Sasi",allocated:677,remaining:677,withdrawn:0}],entries:[]};
+    show(d);settleFinance.mockResolvedValue(d);
+    fireEvent.click(await screen.findByRole("button",{name:"Distribute remaining profit"}));
+    fireEvent.change(screen.getByLabelText("Retain for future expenses (₹)"),{target:{value:"100"}});
+    expect(screen.getByText("Nagababu: ₹504.00")).toBeInTheDocument();
+    expect(screen.getByText("Sasi: ₹627.00")).toBeInTheDocument();
+    expect(screen.getByText("Bank balance after distribution: ₹100.00")).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText("I confirm these details are correct."));
+    fireEvent.click(screen.getByRole("button",{name:"Save distribution"}));
+    expect(settleFinance).toHaveBeenCalledWith(expect.objectContaining({reserve:"100",expectedNagababu:504,expectedSasi:627}));
  });
  it("shows full dates and opens edit form for owner",async()=>{
     show({configured:true,owner:true,opening:{startDate:"2026-12-01",bankBalance:10000},balance:8500,collections:0,refunds:0,expenses:1500,profit:-1500,withdrawals:0,outstanding:0,liabilities:0,partners:[{name:"Nagababu",allocated:4250,remaining:4250,withdrawn:0,reimbursementDue:0},{name:"Sasi",allocated:4250,remaining:4250,withdrawn:0,reimbursementDue:0}],entries:[entry]});

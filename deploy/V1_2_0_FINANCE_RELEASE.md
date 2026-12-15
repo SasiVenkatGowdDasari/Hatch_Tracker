@@ -27,3 +27,6 @@ Owner may approve delivery after positive partial collection, with explicit conf
 
 ## Simplified transaction scope (owner request)
 New manual transactions limited to business expenses and partner share withdrawals. No investments, personal expenses or reimbursements can be created through the UI or API. Historical types remain readable, included in balance calculations and correctable if already present; no records deleted. Customer credits/refunds remain automatic. No schema change. Retain withdrawal limits, reserve, full settlement, audit, statements and bank reconciliation.
+
+## Reserve-aware profit distribution
+Live preview and server use the same integer-paise/equal-retention policy. Retain equal amounts from remaining positive partner shares where possible, cap at each remaining share, shift any excess retention to the other partner; odd retained paise assigned to Sasi where possible. Only actual payouts are ledger debits. Retained amounts remain unpaid shares and may be distributed later. Server recomputes and rejects stale payout preview. No schema change.

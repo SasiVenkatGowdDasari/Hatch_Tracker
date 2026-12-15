@@ -103,11 +103,13 @@ public class FinanceService {
         insert(k,in.type(),"EXPENSE".equals(in.type())?null:in.partner(),amount,in.date(),str(in.reason(),200,true),str(in.notes(),500,false));return summaryInternal();}
     public Summary settle(Settlement in){UpgradeJournal.owner();guard();var o=required();var k=key(in.requestKey());date(in.date(),o);if(!in.confirmed())throw new IllegalArgumentException("Confirm the actual transfers.");
         if(existing(k+"-N")||existing(k+"-S"))throw new ResponseStatusException(HttpStatus.CONFLICT,"Settlement already recorded.");
-        var reserve=FinanceMath.amount(in.reserve()==null?Z:in.reserve(),true);var s=summaryInternal();var n=partner(s,"Nagababu").remaining().max(Z);var a=partner(s,"Sasi").remaining().max(Z);
+        var reserve=FinanceMath.amount(in.reserve()==null?Z:in.reserve(),true);var s=summaryInternal();var split=FinanceMath.distribute(partner(s,"Nagababu").remaining(),partner(s,"Sasi").remaining(),s.balance(),s.liabilities(),reserve);var n=split.nagababu();var a=split.sasi();
         if(in.expectedNagababu()==null||in.expectedSasi()==null||n.compareTo(in.expectedNagababu())!=0||a.compareTo(in.expectedSasi())!=0)throw new ResponseStatusException(HttpStatus.CONFLICT,"Shares changed. Refresh and review before settlement.");
-        if(n.add(a).signum()==0||n.add(a).compareTo(FinanceMath.available(s.balance(),s.liabilities(),reserve))>0)throw new IllegalArgumentException("Full settlement unavailable; record individual withdrawals instead.");
-        if(n.signum()>0)insert(k+"-N","WITHDRAWAL","Nagababu",n,in.date(),"Full profit settlement","");
-        if(a.signum()>0)insert(k+"-S","WITHDRAWAL","Sasi",a,in.date(),"Full profit settlement","");
+        if(n.add(a).signum()==0)throw new IllegalArgumentException("No profit available to distribute after retaining the reserve.");
+        String reason=reserve.signum()>0?"Profit distribution with reserve":"Profit distribution";
+        String notes="Requested bank reserve: INR "+reserve.toPlainString();
+        if(n.signum()>0)insert(k+"-N","WITHDRAWAL","Nagababu",n,in.date(),reason,notes);
+        if(a.signum()>0)insert(k+"-S","WITHDRAWAL","Sasi",a,in.date(),reason,notes);
         return summaryInternal();}
     public Summary correct(long id,Correction in){UpgradeJournal.owner();guard();var o=required();var before=manual().stream().filter(e->e.id()==id).findFirst().orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Transaction not found."));
         if(!Objects.equals(in.expectedVersion(),before.version()))throw new ResponseStatusException(HttpStatus.CONFLICT,"Transaction changed. Refresh before editing.");

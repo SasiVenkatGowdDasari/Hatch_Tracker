@@ -127,6 +127,14 @@ class FinanceIntegrationTest {
         mvc.perform(post("/api/finance/settle").with(user(new AdminPrincipal(owner))).with(csrf()).contentType("application/json").content("{\"requestKey\":\"finance-stale-settlement\",\"date\":\""+day+"\",\"reserve\":0,\"confirmed\":true,\"expectedNagababu\":4000,\"expectedSasi\":5000}")).andExpect(status().isConflict());
         assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM finance_entries",Integer.class));
     }
+    @Test void settlementRetainsReserveAndAllowsLaterDistribution() throws Exception{
+        initialize();
+        String path="/api/finance/settle";
+        mvc.perform(post(path).with(user(new AdminPrincipal(owner))).with(csrf()).contentType("application/json").content("{\"requestKey\":\"finance-reserve-settlement\",\"date\":\""+day+"\",\"reserve\":100,\"confirmed\":true,\"expectedNagababu\":4950,\"expectedSasi\":4950}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.partners[0].remaining").value(50)).andExpect(jsonPath("$.partners[1].remaining").value(50)).andExpect(jsonPath("$.balance").value(100));
+        mvc.perform(post(path).with(user(new AdminPrincipal(owner))).with(csrf()).contentType("application/json").content("{\"requestKey\":\"finance-reserve-final\",\"date\":\""+day+"\",\"reserve\":0,\"confirmed\":true,\"expectedNagababu\":50,\"expectedSasi\":50}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.balance").value(0));
+    }
     @Test void fullSettlementWritesBothPartners() throws Exception{
         initialize();
         mvc.perform(post("/api/finance/settle").with(user(new AdminPrincipal(owner))).with(csrf()).contentType("application/json").content("{\"requestKey\":\"finance-test-settlement\",\"date\":\""+day+"\",\"reserve\":0,\"confirmed\":true,\"expectedNagababu\":5000,\"expectedSasi\":5000}"))
