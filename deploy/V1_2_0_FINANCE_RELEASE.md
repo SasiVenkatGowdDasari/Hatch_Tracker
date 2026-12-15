@@ -33,3 +33,6 @@ Live preview and server use the same integer-paise/equal-retention policy. Retai
 
 ## Reserve settlement and simplified presentation
 Reserve settlement distributes only actual available cash above the selected bank reserve, reducing positive remaining partner shares equally where possible (capped at each share, odd paise deterministic). Both sides validate the preview, and stale payout amounts are rejected. UI updates payouts and remaining bank balance while typing, requires renewed confirmation when inputs or refreshed figures change, and shows errors beside the form. Refunds are hidden when zero, not discarded; historical financial data remains included. The full statement and bank reconciliation are expandable. No new schema changes.
+
+## Owner-only finance permission update
+All finance APIs and pages, aggregate payment history, expenses, withdrawals, reserves, corrections and reports require OWNER. Partial payment at registration, installment collection (including outstanding balance payoff), and delivery recording (including fully paid delivery) require OWNER. Admin may still mark a completely unpaid batch fully paid using existing registration/edit, view per-customer payment status, and perform normal incubation/candling/clearance. No schema change. UI hides owner actions and API checks are authoritative.

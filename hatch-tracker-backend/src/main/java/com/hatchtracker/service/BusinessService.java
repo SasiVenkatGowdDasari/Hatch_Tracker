@@ -87,7 +87,7 @@ public class BusinessService {
     @Transactional(isolation=Isolation.READ_COMMITTED)
     public BatchView create(BatchInput input) {
         guard();
-        if("WAIVED".equals(input.paymentStatus())) UpgradeJournal.owner();
+        if("WAIVED".equals(input.paymentStatus())||"PARTIAL".equals(input.paymentStatus())) UpgradeJournal.owner();
         checkRate(input.pricePerEgg(),null);
         if(input.totalEggs()>capacity().available()) throw new ResponseStatusException(HttpStatus.CONFLICT,"Insufficient incubator capacity.");
         if(input.receivedDate().isAfter(today())) throw new IllegalArgumentException("Received date cannot be in the future.");
@@ -130,6 +130,7 @@ public class BusinessService {
 
     @Transactional(isolation=Isolation.READ_COMMITTED)
     public BatchView editBatch(Long id, BatchEdit input) {
+        if(java.util.Set.of("COLLECT","PARTIAL","DELIVER").contains(input.action())||"PARTIAL".equals(input.paymentStatus())) UpgradeJournal.owner();
         guard();
         IncubationBatch b=batches.findById(id).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Batch not found."));
         // Payment-only collection, including legacy delivered batches with unpaid bills.
@@ -147,7 +148,10 @@ public class BusinessService {
         var beforeDeliveryPayment="DELIVER".equals(input.action())&&Boolean.TRUE.equals(input.confirmOutstandingDelivery())?journal.snapshot(pay):null;
         String requested=input.paymentStatus()!=null?input.paymentStatus():input.action();
         if("PARTIAL".equals(requested)) pay.collect(input.amountReceived(),today(),false);
-        if("PAID".equals(requested) && pay.getPaymentStatus()!=com.hatchtracker.enums.PaymentStatus.PAID) pay.markAsPaid(today());
+        if("PAID".equals(requested) && pay.getPaymentStatus()!=com.hatchtracker.enums.PaymentStatus.PAID){
+            if(pay.getReceivedAmount().signum()>0) UpgradeJournal.owner();
+            pay.markAsPaid(today());
+        }
         if("PENDING".equals(requested)) pay.markAsPending();
         switch(input.action()) {
             case "PRICE" -> { if(input.pricePerEgg()==null) throw new IllegalArgumentException("Price is required."); }

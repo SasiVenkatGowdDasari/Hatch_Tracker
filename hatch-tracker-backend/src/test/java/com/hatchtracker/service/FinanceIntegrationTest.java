@@ -71,12 +71,16 @@ class FinanceIntegrationTest {
             .andExpect(status().isOk()).andExpect(jsonPath("$.withdrawals").value(2400));
         mvc.perform(get("/api/finance/audit").with(user(new AdminPrincipal(owner)))).andExpect(status().isOk()).andExpect(jsonPath("$[0].reason").value("Entry mistake"));
     }
-    @Test void adminMayExpenseButCannotWithdraw() throws Exception{
+    @Test void adminCannotReadOrWriteFinance() throws Exception{
         initialize();
-        mvc.perform(post("/api/finance/entries").with(user(new AdminPrincipal(admin))).with(csrf()).contentType("application/json").content(entry("finance-test-expense-1","EXPENSE","Nagababu",1000)))
-            .andExpect(status().isOk()).andExpect(jsonPath("$.expenses").value(1000)).andExpect(jsonPath("$.partners").isEmpty());
-        mvc.perform(post("/api/finance/entries").with(user(new AdminPrincipal(admin))).with(csrf()).contentType("application/json").content(entry("finance-test-withdraw-a","WITHDRAWAL","Nagababu",500)))
-            .andExpect(status().isForbidden());
+        for(String path:java.util.List.of("/api/finance","/api/finance/audit","/api/payments/overview"))
+            mvc.perform(get(path).with(user(new AdminPrincipal(admin)))).andExpect(status().isForbidden());
+        for(String type:java.util.List.of("EXPENSE","WITHDRAWAL"))
+            mvc.perform(post("/api/finance/entries").with(user(new AdminPrincipal(admin))).with(csrf()).contentType("application/json").content(entry("finance-denied-"+type,type,"Nagababu",1000))).andExpect(status().isForbidden());
+        mvc.perform(post("/api/finance/settle").with(user(new AdminPrincipal(admin))).with(csrf()).contentType("application/json").content("{}")).andExpect(status().isForbidden());
+        mvc.perform(put("/api/finance/entries/1").with(user(new AdminPrincipal(admin))).with(csrf()).contentType("application/json").content("{}")).andExpect(status().isForbidden());
+        assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM finance_entries",Integer.class));
+        mvc.perform(get("/api/finance").with(user(new AdminPrincipal(owner)))).andExpect(status().isOk());
     }
     @Test void noDuplicateExpense() throws Exception{
         initialize();

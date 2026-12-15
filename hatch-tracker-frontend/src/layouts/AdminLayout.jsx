@@ -51,7 +51,7 @@ export default function AdminLayout() {
                     </Link>
 
 
-                    <Link to="/finance" className="glass-action desktop-customer-view">Finance</Link>
+                    {admin?.role==="OWNER"&&<Link to="/finance" className="glass-action desktop-customer-view">Finance</Link>}
                     <Link to="/" className="glass-action desktop-customer-view">Customer view</Link>
                     {/* Profile button */}
 
@@ -80,12 +80,12 @@ export default function AdminLayout() {
             </main>
 
 
-            <nav className="mobile-dock" aria-label="Mobile navigation">{[["/",Globe,"Customer view"],["/dashboard",LayoutDashboard,"Home"],["/customers",Users,"Customers"],["/finance",Wallet,"Finance"],["/profile",UserRound,"Profile"]].map(([to,Icon,label])=><NavLink end={to==="/dashboard"||to==="/"} key={to} to={to} className={({isActive})=>isActive?"dock-active":""}><Icon size={22}/><span>{label}</span></NavLink>)}</nav>
+            <nav className="mobile-dock" style={{gridTemplateColumns:admin?.role==="OWNER"?"repeat(5,minmax(0,1fr))":"repeat(4,minmax(0,1fr))"}} aria-label="Mobile navigation">{[["/",Globe,"Customer view"],["/dashboard",LayoutDashboard,"Home"],["/customers",Users,"Customers"],["/finance",Wallet,"Finance"],["/profile",UserRound,"Profile"]].filter(([to])=>to!=="/finance"||admin?.role==="OWNER").map(([to,Icon,label])=><NavLink end={to==="/dashboard"||to==="/"} key={to} to={to} className={({isActive})=>isActive?"dock-active":""}><Icon size={22}/><span>{label}</span></NavLink>)}</nav>
             {/* Common footer */}
 
             <footer className="px-4 py-6 text-center text-xs text-slate-500">
 
-                Hatch_Tracker v1.1.2
+                Hatch_Tracker v1.2.0
 
             </footer>
 

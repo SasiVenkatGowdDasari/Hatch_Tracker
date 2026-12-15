@@ -109,6 +109,20 @@ class CandlingCorrectionIntegrationTest {
         hatchForDelivery();
         mvc.perform(post(editEndpoint()).with(user(new AdminPrincipal(admin))).with(csrf()).contentType("application/json").content(deliveryBody(true,1000))).andDo(org.springframework.test.web.servlet.result.MockMvcResultHandlers.print()).andExpect(status().isForbidden());
     }
+    @Test void adminCannotCollectPartialOrOutstandingOrDeliverEvenPaid() throws Exception{
+        var userAdmin=new AdminPrincipal(admin);
+        String today=LocalDate.now(ZoneId.of("Asia/Kolkata")).toString();
+        for(String action:java.util.List.of("PARTIAL","COLLECT")){
+            mvc.perform(post(editEndpoint()).with(user(userAdmin)).with(csrf()).contentType("application/json").content("{\"action\":\""+action+"\",\"date\":\""+today+"\",\"amountReceived\":1000,\"removalConfirmed\":false}")).andExpect(status().isForbidden());
+        }
+        mvc.perform(post("/api/batches").with(user(userAdmin)).with(csrf()).contentType("application/json").content("{\"customerId\":"+batch.customer().id()+",\"totalEggs\":10,\"receivedDate\":\""+today+"\",\"paymentStatus\":\"PARTIAL\",\"pricePerEgg\":30,\"amountReceived\":100}")).andExpect(status().isForbidden());
+        mvc.perform(post(editEndpoint()).with(user(new AdminPrincipal(owner))).with(csrf()).contentType("application/json").content("{\"action\":\"COLLECT\",\"date\":\""+today+"\",\"amountReceived\":1000,\"removalConfirmed\":false}")).andExpect(status().isOk());
+        mvc.perform(post(editEndpoint()).with(user(userAdmin)).with(csrf()).contentType("application/json").content("{\"action\":\"PAID\",\"date\":\""+today+"\",\"removalConfirmed\":false}")).andExpect(status().isForbidden());
+        mvc.perform(post(editEndpoint()).with(user(new AdminPrincipal(owner))).with(csrf()).contentType("application/json").content("{\"action\":\"PAID\",\"date\":\""+today+"\",\"removalConfirmed\":false}")).andExpect(status().isOk());
+        hatchForDelivery();
+        mvc.perform(post(editEndpoint()).with(user(userAdmin)).with(csrf()).contentType("application/json").content("{\"action\":\"DELIVER\",\"date\":\""+today+"\",\"count\":60,\"removalConfirmed\":false}")).andExpect(status().isForbidden());
+        mvc.perform(post(editEndpoint()).with(user(new AdminPrincipal(owner))).with(csrf()).contentType("application/json").content("{\"action\":\"DELIVER\",\"date\":\""+today+"\",\"count\":60,\"removalConfirmed\":false}")).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("DELIVERED"));
+    }
     @Test void ownerMustConfirmPartialDelivery() throws Exception{
         hatchForDelivery();
         mvc.perform(post(editEndpoint()).with(user(new AdminPrincipal(owner))).with(csrf()).contentType("application/json").content(deliveryBody(false,1000))).andExpect(status().isBadRequest());

@@ -34,7 +34,7 @@ public class FinanceService {
     public record Entry(String key,Long id,Long version,String type,String partner,String name,String batchCode,BigDecimal amount,LocalDate date,String notes,boolean included,BigDecimal balance){}
     public record Partner(String name,BigDecimal allocated,BigDecimal withdrawn,BigDecimal remaining,BigDecimal reimbursementDue){}
     public record Summary(boolean configured,boolean owner,Opening opening,BigDecimal balance,BigDecimal collections,BigDecimal refunds,BigDecimal expenses,BigDecimal profit,BigDecimal withdrawals,BigDecimal outstanding,BigDecimal liabilities,List<Partner> partners,List<Entry> entries){}
-    private void guard(){UpgradeJournal.actor();if(admins.lockCapacityGuard().isEmpty())throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Finance lock unavailable.");}
+    private void guard(){UpgradeJournal.owner();if(admins.lockCapacityGuard().isEmpty())throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Finance lock unavailable.");}
     private boolean isOwner(){return UpgradeJournal.actor().getAuthorities().stream().anyMatch(a->a.getAuthority().equals("ROLE_OWNER"));}
     private LocalDate today(){return LocalDate.now(ZoneId.of("Asia/Kolkata"));}
     private Opening opening(){return db.query("SELECT start_date,bank_balance,nagababu_share,sasi_share FROM finance_opening WHERE id=1",(r,i)->new Opening(r.getDate(1).toLocalDate(),r.getBigDecimal(2),r.getBigDecimal(3),r.getBigDecimal(4))).stream().findFirst().orElse(null);}

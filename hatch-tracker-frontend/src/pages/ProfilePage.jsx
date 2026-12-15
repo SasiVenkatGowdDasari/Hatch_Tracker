@@ -137,7 +137,7 @@ export default function ProfilePage() {
                 </div>
             </section>
 
-            <PaymentSummaryCard />
+            {admin?.role==="OWNER"&&<PaymentSummaryCard />}
             <NotificationSettings adminId={admin?.id} />
             <Card className="p-4 space-y-2">
                 <h3 className="font-bold">Install Hatch Tracker</h3>
