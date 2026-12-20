@@ -25,7 +25,7 @@ public class UpgradeJournal {
     static void owner(){if(actor().getAuthorities().stream().noneMatch(a->a.getAuthority().equals("ROLE_OWNER")))throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Owner permission required.");}
     static String reason(String value){if(value==null||value.isBlank()||value.strip().length()>500)throw new IllegalArgumentException("Enter a correction reason (maximum 500 characters).");return value.strip();}
     Map<String,Object> snapshot(Payment p){
-        Map<String,Object> m=new LinkedHashMap<>();m.put("status",p.getPaymentStatus().name());m.put("rate",p.getPricePerEgg());m.put("payable",p.getTotalAmount());m.put("waived",p.getWaivedAmount());m.put("collected",p.getReceivedAmount());m.put("billingDate",String.valueOf(p.getBillingDate()));m.put("paidDate",p.getPaidDate()==null?null:p.getPaidDate().toString());
+        Map<String,Object> m=new LinkedHashMap<>();m.put("status",p.getPaymentStatus().name());m.put("rate",p.getPricePerEgg());m.put("payable",p.getTotalAmount());m.put("waived",p.getWaivedAmount());m.put("discount",p.getDiscountAmount());m.put("collected",p.getReceivedAmount());m.put("billingDate",String.valueOf(p.getBillingDate()));m.put("paidDate",p.getPaidDate()==null?null:p.getPaidDate().toString());
         m.put("totalEggs",p.getBatch().getTotalEggs());m.put("occupiedEggs",p.getBatch().getOccupiedEggs());m.put("batchCode",p.getBatch().getBatchCode());m.put("receivedDate",p.getBatch().getReceivedDate().toString());m.put("incubationStartDate",p.getBatch().getIncubationStartDate()==null?null:p.getBatch().getIncubationStartDate().toString());
         m.put("receipts",p.getReceipts().stream().map(r->Map.of("amount",r.getAmount(),"date",r.getDate().toString(),"type",r.getEntryType())).toList());return m;
     }
@@ -42,5 +42,14 @@ public class UpgradeJournal {
     Object candlingAudit(Long id){
         return db.queryForList("SELECT audit_id,actor_admin_id,old_veined_eggs,new_veined_eggs,old_occupied_eggs,new_occupied_eggs,reason,occurred_at FROM candling_audit_history WHERE batch_id=? ORDER BY audit_id DESC",id);
     }
-    Object paymentAudit(Long id){return db.queryForList("SELECT audit_id,actor_admin_id,action_type,reason,before_state,after_state,occurred_at FROM payment_audit_history WHERE batch_id=? ORDER BY audit_id DESC",id);}
+    // Reuse the existing JSON batch/payment correction journal, isolated from payment history.
+    void hatching(Payment p,int old,int corrected,String why){
+        long actor=actor().getAdminId();var before=Map.of("hatchedChicks",old);var after=Map.of("hatchedChicks",corrected);
+        var now=Timestamp.from(Instant.now());
+        db.update("INSERT INTO payment_audit_history(payment_id,batch_id,actor_admin_id,action_type,reason,before_state,after_state,occurred_at) VALUES(?,?,?,?,?,?,?,?)",p.getId(),p.getBatch().getId(),actor,"HATCH_COUNT",why,json.writeValueAsString(before),json.writeValueAsString(after),now);
+        mirror.hatchCorrection(p.getBatch().getId(),actor,why,old,corrected,now);
+    }
+    Object hatchAudit(Long id){return db.queryForList("SELECT audit_id,actor_admin_id,reason,before_state,after_state,occurred_at FROM payment_audit_history WHERE batch_id=? AND action_type='HATCH_COUNT' ORDER BY audit_id DESC",id);}
+    Object paymentAudit(Long id){return db.queryForList("SELECT audit_id,actor_admin_id,action_type,reason,before_state,after_state,occurred_at FROM payment_audit_history WHERE batch_id=? AND action_type<>'HATCH_COUNT' ORDER BY audit_id DESC",id);}
 }
+

@@ -15,8 +15,8 @@ import org.springframework.web.server.ResponseStatusException;
 public class PaymentOverviewController {
     private final PaymentRepository payments;
     public PaymentOverviewController(PaymentRepository payments) { this.payments = payments; }
-    public record Row(Long customerId, Long batchId, String batchCode, String name, String village, String phoneNumber, int eggs, BigDecimal pricePerEgg, BigDecimal amount, PaymentStatus status, LocalDate billingDate, LocalDate paidDate, LocalDate receivedDate, BigDecimal receivedAmount, BigDecimal remainingAmount, BigDecimal waivedAmount) {}
-    public record Overview(int year, int month, int currentYear, int currentMonth, long receivedEggs, BigDecimal billed, BigDecimal paid, BigDecimal pending, BigDecimal collections, BigDecimal outstanding, BigDecimal overallIncome, List<Row> bills, List<Row> collectionRecords, List<Row> pendingBatches, BigDecimal waivedAmount) {}
+    public record Row(Long customerId, Long batchId, String batchCode, String name, String village, String phoneNumber, int eggs, BigDecimal pricePerEgg, BigDecimal amount, PaymentStatus status, LocalDate billingDate, LocalDate paidDate, LocalDate receivedDate, BigDecimal receivedAmount, BigDecimal remainingAmount, BigDecimal waivedAmount) { public BigDecimal getDiscountAmount(){return status==PaymentStatus.WAIVED?BigDecimal.ZERO:waivedAmount;} }
+    public record Overview(int year, int month, int currentYear, int currentMonth, long receivedEggs, BigDecimal billed, BigDecimal paid, BigDecimal pending, BigDecimal collections, BigDecimal outstanding, BigDecimal overallIncome, List<Row> bills, List<Row> collectionRecords, List<Row> pendingBatches, BigDecimal waivedAmount) { public BigDecimal getDiscounts(){return bills.stream().map(Row::getDiscountAmount).reduce(BigDecimal.ZERO,BigDecimal::add);} }
     @GetMapping("/overview")
     @Transactional(readOnly=true)
     public Overview overview(@RequestParam(required=false) Integer year, @RequestParam(required=false) Integer month) {
@@ -29,7 +29,7 @@ public class PaymentOverviewController {
         List<Row> collected=all.stream().flatMap(p->p.getReceipts().stream().filter(r->!r.getDate().isBefore(start)&&r.getDate().isBefore(end)).map(r->receiptRow(p,r))).sorted(java.util.Comparator.comparing(Row::paidDate).reversed()).toList();
         BigDecimal paid=bills.stream().map(Row::receivedAmount).reduce(BigDecimal.ZERO,BigDecimal::add);
         BigDecimal billed=sum(bills);
-        return new Overview(y,m,now.getYear(),now.getMonthValue(),bills.stream().mapToLong(Row::eggs).sum(),billed,paid,billed.subtract(paid),sum(collected),all.stream().map(com.hatchtracker.entity.Payment::getRemainingAmount).reduce(BigDecimal.ZERO,BigDecimal::add),all.stream().map(com.hatchtracker.entity.Payment::getReceivedAmount).reduce(BigDecimal.ZERO,BigDecimal::add),bills,collected,all.stream().filter(p->p.getRemainingAmount().signum()>0).map(this::row).sorted(java.util.Comparator.comparing(Row::billingDate).reversed()).toList(),bills.stream().map(Row::waivedAmount).reduce(BigDecimal.ZERO,BigDecimal::add));
+        return new Overview(y,m,now.getYear(),now.getMonthValue(),bills.stream().mapToLong(Row::eggs).sum(),billed,paid,billed.subtract(paid),sum(collected),all.stream().map(com.hatchtracker.entity.Payment::getRemainingAmount).reduce(BigDecimal.ZERO,BigDecimal::add),all.stream().map(com.hatchtracker.entity.Payment::getReceivedAmount).reduce(BigDecimal.ZERO,BigDecimal::add),bills,collected,all.stream().filter(p->p.getRemainingAmount().signum()>0).map(this::row).sorted(java.util.Comparator.comparing(Row::billingDate).reversed()).toList(),bills.stream().filter(r->r.status()==PaymentStatus.WAIVED).map(Row::waivedAmount).reduce(BigDecimal.ZERO,BigDecimal::add));
     }
     private BigDecimal sum(List<Row> rows) { return rows.stream().map(Row::amount).reduce(BigDecimal.ZERO,BigDecimal::add); }
     private Row receiptRow(com.hatchtracker.entity.Payment p, com.hatchtracker.entity.Payment.Receipt receipt) {
@@ -40,3 +40,4 @@ public class PaymentOverviewController {
         return new Row(c.getId(),b.getId(),b.getBatchCode(),c.getName(),c.getVillage(),c.getPhoneNumber(),b.getTotalEggs(),p.getPricePerEgg(),p.getTotalAmount(),p.getPaymentStatus(),p.getBillingDate(),p.getPaidDate(),b.getReceivedDate(),p.getReceivedAmount(),p.getRemainingAmount(),p.getWaivedAmount());
     }
 }
+

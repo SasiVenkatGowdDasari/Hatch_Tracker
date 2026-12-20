@@ -19,4 +19,31 @@ class PaymentUpgradeTest {
  @Test void lowerCountCannotEraseCollectedMoney(){var p=bill(10);p.markAsPaid(today);assertThrows(IllegalArgumentException.class,()->p.correctEggCount(9));money(300,p.getReceivedAmount());money(300,p.getTotalAmount());}
  @Test void waivedEggCorrectionKeepsZeroPayable(){var p=bill(10);p.waiveAfterRefund(30);p.correctEggCount(12);p.getBatch().setTotalEggs(12);money(360,p.getWaivedAmount());money(0,p.getTotalAmount());money(0,p.getReceivedAmount());assertEquals(PaymentStatus.WAIVED,p.getPaymentStatus());}
  @Test void lowerCountCanSettlePartialBillWithoutNewCash(){var p=bill(10);p.collect(BigDecimal.valueOf(150),today,false);p.correctEggCount(5);p.getBatch().setTotalEggs(5);money(150,p.getReceivedAmount());money(0,p.getRemainingAmount());assertEquals(PaymentStatus.PAID,p.getPaymentStatus());assertEquals(today,p.getPaidDate());}
+ @Test void discountAndCollectionThenReverseAndCollectBalance(){
+    var p=bill(40);p.changePricePerEgg(25);
+    p.adjustDiscount(BigDecimal.valueOf(200),BigDecimal.valueOf(800),today.minusDays(1));
+    money(800,p.getTotalAmount());money(200,p.getDiscountAmount());money(800,p.getReceivedAmount());money(0,p.getRemainingAmount());assertEquals(PaymentStatus.PAID,p.getPaymentStatus());
+    p.adjustDiscount(BigDecimal.ZERO,BigDecimal.ZERO,null);
+    money(1000,p.getTotalAmount());money(800,p.getReceivedAmount());money(200,p.getRemainingAmount());assertEquals(PaymentStatus.PARTIAL,p.getPaymentStatus());assertEquals(1,p.getReceipts().size());
+    p.collect(BigDecimal.valueOf(200),today,false);money(1000,p.getReceivedAmount());money(0,p.getRemainingAmount());assertEquals(2,p.getReceipts().size());assertEquals(today.minusDays(1),p.getReceipts().get(0).getDate());
+ }
+ @Test void applyingDiscountToExistingReceiptsDoesNotCreateCash(){
+    var p=bill(40);p.changePricePerEgg(25);p.collect(BigDecimal.valueOf(800),today.minusDays(1),false);
+    p.adjustDiscount(BigDecimal.valueOf(200),BigDecimal.ZERO,null);
+    assertEquals(1,p.getReceipts().size());assertEquals(today.minusDays(1),p.getPaidDate());money(800,p.getReceivedAmount());
+    p.correctEggCount(44);p.getBatch().setTotalEggs(44);money(900,p.getTotalAmount());money(100,p.getRemainingAmount());money(200,p.getDiscountAmount());
+ }
+ @Test void discountRejectsOverCollectionAndFullWaiver(){
+    var p=bill(40);p.changePricePerEgg(25);
+    assertThrows(IllegalArgumentException.class,()->p.adjustDiscount(BigDecimal.valueOf(1000),BigDecimal.ZERO,null));
+    assertThrows(IllegalArgumentException.class,()->p.adjustDiscount(BigDecimal.valueOf(200),BigDecimal.valueOf(801),today));
+    assertThrows(IllegalArgumentException.class,()->p.adjustDiscount(new BigDecimal("1.23"),BigDecimal.ZERO,null));
+    money(1000,p.getTotalAmount());money(0,p.getReceivedAmount());
+ }
+ @Test void correctingPaymentRetainsDiscount(){
+    var p=bill(40);p.changePricePerEgg(25);p.adjustDiscount(BigDecimal.valueOf(200),BigDecimal.valueOf(800),today);
+    p.correct(25,PaymentStatus.PARTIAL,BigDecimal.valueOf(700),today);
+    money(200,p.getDiscountAmount());money(100,p.getRemainingAmount());money(700,p.getReceivedAmount());
+ }
 }
+

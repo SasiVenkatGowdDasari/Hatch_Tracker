@@ -37,7 +37,12 @@ public class BusinessService {
     }
     public record BatchView(Long id,String batchCode,CustomerView customer,int totalEggs,int occupiedEggs,
         LocalDate receivedDate,LocalDate incubationStartDate,LocalDate scheduledCandlingDate,
-        LocalDate scheduledHatchingDate,BatchStatus status,BigDecimal totalAmount,BigDecimal pricePerEgg,String paymentStatus,Integer veinedEggs,Integer hatchedChicks,BigDecimal hatchRate,Integer deliveredChicks,LocalDate paidDate,LocalDate candlingDate,LocalDate hatchingDate,LocalDate deliveryDate,boolean feedbackAvailable,String feedbackVideoUrl,String feedbackThumbnailUrl, BigDecimal receivedAmount, BigDecimal remainingAmount, List<Payment.Receipt> receipts, java.time.LocalDateTime clearedAt) {}
+        LocalDate scheduledHatchingDate,BatchStatus status,BigDecimal totalAmount,BigDecimal pricePerEgg,String paymentStatus,Integer veinedEggs,Integer hatchedChicks,BigDecimal hatchRate,Integer deliveredChicks,LocalDate paidDate,LocalDate candlingDate,LocalDate hatchingDate,LocalDate deliveryDate,boolean feedbackAvailable,String feedbackVideoUrl,String feedbackThumbnailUrl, BigDecimal receivedAmount, BigDecimal remainingAmount, List<Payment.Receipt> receipts, java.time.LocalDateTime clearedAt) {
+        public BigDecimal getDiscountAmount(){
+            if(pricePerEgg==null||totalAmount==null||"WAIVED".equals(paymentStatus))return BigDecimal.ZERO;
+            return pricePerEgg.multiply(BigDecimal.valueOf(totalEggs)).subtract(totalAmount).max(BigDecimal.ZERO);
+        }
+    }
     public record Capacity(int maximum,long occupied,long available) {}
     private CustomerView view(Customer c) { return new CustomerView(c.getId(),c.getName(),c.getVillage(),c.getPhoneNumber(),c.getFirstName(),c.getLastName(),c.getAlternativePhoneNumber()); }
     private BatchView view(IncubationBatch b) {
@@ -220,6 +225,41 @@ public class BusinessService {
         if(financeHistory!=null)financeHistory.correction(previousReceipts,p.getReceipts());
         payments.saveAndFlush(p); journal.payment(p,in.operation(),reason,before); return publish(b);
     }
+    @Transactional(isolation=Isolation.READ_COMMITTED)
+    public BatchView correctDiscount(Long id,DiscountCorrection in){
+        UpgradeJournal.owner(); guard();
+        var b=batches.findById(id).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Batch not found."));
+        var p=payments.findByBatch_Id(id).orElseThrow();
+        String reason=UpgradeJournal.reason(in.reason());
+        if(!in.confirmed() || p.getPricePerEgg().multiply(BigDecimal.valueOf(b.getTotalEggs())).compareTo(in.expectedGross())!=0 ||
+            p.getDiscountAmount().compareTo(in.expectedDiscount())!=0 || p.getReceivedAmount().compareTo(in.expectedReceived())!=0)
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Payment has changed. Refresh and confirm the current bill.");
+        var before=journal.snapshot(p);var previous=p.getReceipts();
+        String operation=in.discount().signum()==0&&p.getDiscountAmount().signum()>0?"DISCOUNT_REVERSED":"DISCOUNT_UPDATED";
+        p.adjustDiscount(in.discount(),in.collection(),in.paymentDate());
+        if(financeHistory!=null)financeHistory.correction(previous,p.getReceipts());
+        payments.saveAndFlush(p);journal.payment(p,operation,reason,before);return publish(b);
+    }
+    @Transactional(isolation=Isolation.READ_COMMITTED)
+    public BatchView correctHatch(Long id,HatchCorrection in){
+        UpgradeJournal.actor();guard();
+        var b=batches.findById(id).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Batch not found."));
+        if(b.getStatus()!=BatchStatus.HATCHED&&b.getStatus()!=BatchStatus.DELIVERED)throw new ResponseStatusException(HttpStatus.CONFLICT,"Record hatching first.");
+        var h=hatchings.findByBatch_Id(id).orElseThrow();
+        var c=candlings.findByBatch_Id(id).orElseThrow();
+        var d=deliveries.findByBatch_Id(id).orElse(null);
+        int old=h.getHatchedChicks(),corrected=in.hatchedChicks();
+        if(old!=in.expectedHatchedChicks())throw new ResponseStatusException(HttpStatus.CONFLICT,"Hatching has changed. Refresh the batch.");
+        if(!in.confirmed()||old==corrected||corrected<0||corrected>c.getVeinedEggs()||(d!=null&&corrected<d.getDeliveredChicks()))
+            throw new IllegalArgumentException("Corrected hatch must differ and be between delivered chicks and veined eggs.");
+        String reason=UpgradeJournal.reason(in.reason());
+        h.setHatchedChicks(corrected);hatchings.saveAndFlush(h);
+        // Cleared slots and physical delivery are independent of a historical count correction.
+        var p=payments.findByBatch_Id(id).orElseThrow();
+        journal.hatching(p,old,corrected,reason);
+        BatchView result=view(b);if(mirror!=null)mirror.batch(result,"HATCHING_CORRECTED");return result;
+    }
+    public Object hatchAudit(Long id){UpgradeJournal.actor();if(!batches.existsById(id))throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Batch not found.");return journal.hatchAudit(id);}
     public Object paymentAudit(Long id){UpgradeJournal.owner(); return journal.paymentAudit(id);}
     @Transactional(isolation=Isolation.READ_COMMITTED)
     public BatchView correctDates(Long id,DateCorrection in){
@@ -324,3 +364,4 @@ public class BusinessService {
         if(mirror!=null) mirror.customer(view(c),"DELETED"); customers.delete(c); customers.flush();
     }
 }
+

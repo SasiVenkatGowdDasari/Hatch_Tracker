@@ -33,3 +33,8 @@ export const syncPendingBackup=()=>write("/backup/sync-pending","POST",{});
 
 export const correctCandling=(id,body)=>write(`/batches/${id}/candling-correction`,"POST",body);
 export const candlingAudit=id=>apiGet(`/batches/${id}/candling-audit`);
+
+
+export const correctDiscount=(id,body)=>write(`/batches/${id}/discount-correction`,"POST",body);
+export const correctHatch=(id,body)=>write(`/batches/${id}/hatch-correction`,"POST",body);
+export const hatchAudit=id=>apiGet(`/batches/${id}/hatch-audit`);
