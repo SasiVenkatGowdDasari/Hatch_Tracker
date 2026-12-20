@@ -85,7 +85,7 @@ export default function AdminLayout() {
 
             <footer className="px-4 py-6 text-center text-xs text-slate-500">
 
-                Hatch_Tracker v1.2.0
+                Hatch_Tracker v1.2.1
 
             </footer>
 
