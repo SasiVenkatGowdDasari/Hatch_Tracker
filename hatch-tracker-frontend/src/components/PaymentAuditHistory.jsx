@@ -2,7 +2,7 @@ import {formatDateTimeIST} from "../utils/displayTime";
 const moneyFormatter = new Intl.NumberFormat("en-IN", {style:"currency", currency:"INR", maximumFractionDigits:2, minimumFractionDigits:0});
 const money = value => value == null || value === "" || !Number.isFinite(Number(value)) ? "—" : moneyFormatter.format(Number(value));
 const statusNames = {PENDING:"Pending", PARTIAL:"Partially paid", PAID:"Paid", WAIVED:"Waived / Free"};
-const actionNames = {DELIVERY_WITH_DUE:"Owner approved delivery with pending payment", CORRECT:"Payment corrected", WAIVE:"Payment waived", REFUND:"Refund recorded", BATCH_EGGS:"Batch egg count corrected"};
+const actionNames = {DISCOUNT_UPDATED:"Discount updated", DISCOUNT_REVERSED:"Discount reversed", DELIVERY_WITH_DUE:"Owner approved delivery with pending payment", CORRECT:"Payment corrected", WAIVE:"Payment waived", REFUND:"Refund recorded", BATCH_EGGS:"Batch egg count corrected"};
 const statusLabel = status => statusNames[status] || status || "—";
 const dateLabel = formatDateTimeIST;
 function parseSnapshot(value) {
@@ -36,6 +36,7 @@ export default function PaymentAuditHistory({audit}) {
                 ["Net collected",money(before.collected),money(after.collected)],
                 ["Outstanding",outstanding(before),outstanding(after)],
                 ["Waived amount",money(before.waived),money(after.waived)],
+                ...(before.discount!=null||after.discount!=null?[["Discount",money(before.discount??0),money(after.discount??0)]]:[]),
                 ["Billing date",dateLabel(before.billingDate),dateLabel(after.billingDate)],
                 ["Paid date",dateLabel(before.paidDate),dateLabel(after.paidDate)]
             ] : [];
@@ -54,3 +55,4 @@ export default function PaymentAuditHistory({audit}) {
         })}
     </section>;
 }
+

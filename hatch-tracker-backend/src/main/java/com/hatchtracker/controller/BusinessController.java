@@ -47,6 +47,11 @@ public class BusinessController {
     @PostMapping("/batches/{id}/date-correction") public Object correctDates(@PathVariable Long id,@Valid @RequestBody DateCorrection input){return service.correctDates(id,input);}
     public record CandlingCorrection(@NotNull @Min(0) @Max(2000) Integer expectedVeinedEggs,@NotNull @Min(0) @Max(2000) Integer veinedEggs,@NotBlank @Size(max=500) String reason, @AssertTrue boolean confirmed) {}
     @PostMapping("/batches/{id}/candling-correction") public Object correctCandling(@PathVariable Long id,@Valid @RequestBody CandlingCorrection input){return service.correctCandling(id,input);}
+    public record HatchCorrection(@NotNull @Min(0) @Max(2000) Integer expectedHatchedChicks,@NotNull @Min(0) @Max(2000) Integer hatchedChicks,@NotBlank @Size(max=500) String reason,@AssertTrue boolean confirmed) {}
+    @PostMapping("/batches/{id}/hatch-correction") public Object correctHatch(@PathVariable Long id,@Valid @RequestBody HatchCorrection input){return service.correctHatch(id,input);}
+    @GetMapping("/batches/{id}/hatch-audit") public Object hatchAudit(@PathVariable Long id){return service.hatchAudit(id);}
+    public record DiscountCorrection(@NotNull java.math.BigDecimal expectedGross,@NotNull java.math.BigDecimal expectedDiscount,@NotNull java.math.BigDecimal expectedReceived,@NotNull @DecimalMin("0") java.math.BigDecimal discount,@NotNull @DecimalMin("0") java.math.BigDecimal collection,LocalDate paymentDate,@NotBlank @Size(max=500) String reason,@AssertTrue boolean confirmed){}
+    @PostMapping("/batches/{id}/discount-correction") public Object correctDiscount(@PathVariable Long id,@Valid @RequestBody DiscountCorrection input){return service.correctDiscount(id,input);}
     @GetMapping("/batches/{id}/candling-audit") public Object candlingAudit(@PathVariable Long id){return service.candlingAudit(id);}
     @GetMapping("/batches/{id}/payment-audit") public Object paymentAudit(@PathVariable Long id){return service.paymentAudit(id);}
     @GetMapping("/dashboard") public Object dashboard() { return service.dashboard(); }
@@ -56,3 +61,4 @@ public class BusinessController {
     @DeleteMapping("/customers/{id}") @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteCustomer(@PathVariable Long id,@RequestParam(defaultValue="false") boolean removalConfirmed) { service.deleteCustomer(id,removalConfirmed); }
 }
+

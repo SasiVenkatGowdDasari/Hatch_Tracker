@@ -82,6 +82,32 @@ public class Payment {
     @Column(name="waived_amount", precision=15, scale=2, nullable=false)
     private BigDecimal waivedAmount=BigDecimal.ZERO.setScale(2);
     public BigDecimal getWaivedAmount(){return waivedAmount;}
+    public BigDecimal getDiscountAmount(){return paymentStatus==PaymentStatus.WAIVED?BigDecimal.ZERO.setScale(2):waivedAmount;}
+    /** Set the absolute discount and optionally record an actual new receipt. Discounts are not cash. */
+    public void adjustDiscount(BigDecimal discount,BigDecimal collection,LocalDate date){
+        whole(discount); whole(collection);
+        if(paymentStatus==PaymentStatus.WAIVED) throw new IllegalArgumentException("Reverse free service using payment correction first.");
+        BigDecimal gross=pricePerEgg.multiply(BigDecimal.valueOf(batch.getTotalEggs())).setScale(2);
+        BigDecimal net=getReceivedAmount(), payable=gross.subtract(discount);
+        if(discount.compareTo(gross)>=0) throw new IllegalArgumentException("Discount must be below the gross bill. Use free service for a full waiver.");
+        if(net.add(collection).compareTo(payable)>0) throw new IllegalArgumentException("Discount and collection cannot exceed the amount payable. Refund excess collections first.");
+        if(discount.compareTo(getDiscountAmount())==0 && collection.signum()==0) throw new IllegalArgumentException("No payment or discount change.");
+        if(collection.signum()>0) validDate(date);
+        var previous=getReceipts();
+        if(receipts.isEmpty()&&!previous.isEmpty()) receipts.addAll(previous);
+        if(collection.signum()>0) receipts.add(new Receipt(collection,date));
+        waivedAmount=discount.setScale(2); totalAmount=payable.setScale(2);
+        refreshSettlement(net.add(collection));
+    }
+    private void refreshSettlement(BigDecimal net){
+        if(net.compareTo(totalAmount)==0){
+            paymentStatus=PaymentStatus.PAID;
+            paidDate=receipts.stream().map(Receipt::getDate).max(LocalDate::compareTo).orElseThrow();
+        }else{
+            paymentStatus=net.signum()==0?PaymentStatus.PENDING:PaymentStatus.PARTIAL;
+            paidDate=null;
+        }
+    }
     public boolean isSettled(){return paymentStatus==PaymentStatus.WAIVED || (paymentStatus==PaymentStatus.PAID && paidDate!=null);}
     private static void validRate(int rate){if(rate<1 || rate>100000) throw new IllegalArgumentException("Price must be 1 to 100000 whole rupees per egg.");}
     private void validDate(LocalDate date){if(date==null || date.isBefore(billingDate) || date.isAfter(LocalDate.now(java.time.ZoneId.of("Asia/Kolkata")))) throw new IllegalArgumentException("Invalid payment date.");}
@@ -91,12 +117,14 @@ public class Payment {
         validRate(rate); whole(amount);
         if(target==null) throw new IllegalArgumentException("Payment status is required.");
         BigDecimal gross=BigDecimal.valueOf(rate).multiply(BigDecimal.valueOf(batch.getTotalEggs())).setScale(2);
-        if(amount.compareTo(gross)>0 || ((target==PaymentStatus.PENDING || target==PaymentStatus.WAIVED) && amount.signum()!=0) || (target==PaymentStatus.PAID && amount.compareTo(gross)!=0) || (target==PaymentStatus.PARTIAL && (amount.signum()<=0 || amount.compareTo(gross)>=0))) throw new IllegalArgumentException("Amount does not match selected status.");
+        BigDecimal discount=target==PaymentStatus.WAIVED?gross:getDiscountAmount();
+        BigDecimal payable=gross.subtract(discount);
+        if((target!=PaymentStatus.WAIVED && payable.signum()<=0) || amount.compareTo(payable)>0 || ((target==PaymentStatus.PENDING || target==PaymentStatus.WAIVED) && amount.signum()!=0) || (target==PaymentStatus.PAID && amount.compareTo(payable)!=0) || (target==PaymentStatus.PARTIAL && (amount.signum()<=0 || amount.compareTo(payable)>=0))) throw new IllegalArgumentException("Amount does not match selected status.");
         if(amount.signum()>0) validDate(date);
         // An entry correction replaces the effective ledger. The audit keeps the original ledger.
         receipts.clear();
         pricePerEgg=BigDecimal.valueOf(rate).setScale(2);
-        waivedAmount=target==PaymentStatus.WAIVED?gross:BigDecimal.ZERO.setScale(2);
+        waivedAmount=discount;
         totalAmount=gross.subtract(waivedAmount);
         if(amount.signum()>0) receipts.add(new Receipt(amount,date));
         paymentStatus=target; paidDate=target==PaymentStatus.PAID?date:null;
@@ -124,7 +152,7 @@ public class Payment {
         BigDecimal gross=pricePerEgg.multiply(BigDecimal.valueOf(correctedEggs)).setScale(2);
         var previous=getReceipts();
         BigDecimal net=getReceivedAmount();
-        if(net.signum()<0 || net.compareTo(gross)>0) throw new IllegalArgumentException("The corrected bill is below money already collected. Record the actual refund or correct an erroneous payment first.");
+        if(net.signum()<0 || net.compareTo(gross.subtract(getDiscountAmount()))>0 || (paymentStatus!=PaymentStatus.WAIVED && gross.compareTo(getDiscountAmount())<=0)) throw new IllegalArgumentException("The corrected bill is below money already collected. Record the actual refund or correct an erroneous payment first.");
         if(paymentStatus==PaymentStatus.WAIVED){
             if(net.signum()!=0) throw new IllegalArgumentException("A waived bill must have zero net collections.");
             waivedAmount=gross; totalAmount=BigDecimal.ZERO.setScale(2); paidDate=null;
@@ -133,14 +161,8 @@ public class Payment {
         // Legacy PAID rows may synthesize a receipt from totalAmount and paidDate.
         // Materialize that original amount before changing the total.
         if(receipts.isEmpty() && !previous.isEmpty()) receipts.addAll(previous);
-        totalAmount=gross; waivedAmount=BigDecimal.ZERO.setScale(2);
-        if(net.compareTo(gross)==0){
-            paymentStatus=PaymentStatus.PAID;
-            paidDate=previous.stream().map(Receipt::getDate).max(LocalDate::compareTo).orElseThrow();
-        }else{
-            paymentStatus=net.signum()==0?PaymentStatus.PENDING:PaymentStatus.PARTIAL;
-            paidDate=null;
-        }
+        totalAmount=gross.subtract(waivedAmount);
+        refreshSettlement(net);
     }
     public void correctBillingDate(LocalDate date){
         if(date==null || date.isAfter(LocalDate.now(java.time.ZoneId.of("Asia/Kolkata"))) || getReceipts().stream().anyMatch(r->r.getDate().isBefore(date))) throw new IllegalArgumentException("Received date conflicts with recorded payments.");
@@ -244,7 +266,7 @@ public class Payment {
         validRate(rate);
         BigDecimal selected = BigDecimal.valueOf(rate).setScale(2);
         if (selected.compareTo(pricePerEgg) == 0) return;
-        if (paymentStatus != PaymentStatus.PENDING) {
+        if (paymentStatus != PaymentStatus.PENDING || getDiscountAmount().signum()>0) {
             throw new IllegalArgumentException("Price cannot change after collection.");
         }
         pricePerEgg = selected;
@@ -329,7 +351,7 @@ public class Payment {
 
     public void recalculateTotalAmount() {
 
-        if (isSettled() || getReceivedAmount().signum()!=0) {
+        if (isSettled() || getReceivedAmount().signum()!=0 || getDiscountAmount().signum()>0) {
             throw new IllegalStateException(
                 "Paid bill cannot be recalculated directly"
             );
@@ -381,7 +403,7 @@ public class Payment {
             );
         }
 
-        if (waivedAmount==null || waivedAmount.signum()<0 || (paymentStatus==PaymentStatus.WAIVED ? (totalAmount.signum()!=0 || waivedAmount.signum()==0 || getReceivedAmount().signum()!=0 || paidDate!=null) : (totalAmount.signum()<=0 || waivedAmount.signum()!=0))) throw new IllegalStateException("Inconsistent payment waiver.");
+        if (waivedAmount==null || waivedAmount.signum()<0 || (paymentStatus==PaymentStatus.WAIVED ? (totalAmount.signum()!=0 || waivedAmount.signum()==0 || getReceivedAmount().signum()!=0 || paidDate!=null) : (totalAmount.signum()<=0))) throw new IllegalStateException("Inconsistent payment waiver.");
         if (paymentStatus == null) {
             throw new IllegalStateException(
                 "Payment status is required"
@@ -490,3 +512,4 @@ public class Payment {
         this.notes = notes;
     }
 }
+

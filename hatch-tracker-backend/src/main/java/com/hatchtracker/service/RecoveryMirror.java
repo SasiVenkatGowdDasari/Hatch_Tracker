@@ -47,13 +47,16 @@ public class RecoveryMirror {
     public void batch(BatchView b,String event){
         if(!enabled)return;
         var c=b.customer(); var gross=b.pricePerEgg()==null?null:b.pricePerEgg().multiply(BigDecimal.valueOf(b.totalEggs()));
-        var waived="WAIVED".equals(b.paymentStatus())?gross:BigDecimal.ZERO;
+        var waived=gross==null||b.totalAmount()==null?BigDecimal.ZERO:gross.subtract(b.totalAmount());
         queue("BATCH",b.id(),event,row(b.id().toString(),c.id().toString(),b.batchCode(),c.firstName(),c.lastName(),c.phoneNumber(),c.alternativePhoneNumber(),c.village(),b.status(),b.receivedDate(),b.incubationStartDate(),b.totalEggs(),b.occupiedEggs(),b.scheduledCandlingDate(),b.candlingDate(),b.veinedEggs(),b.veinedEggs()==null?null:b.totalEggs()-b.veinedEggs(),b.scheduledHatchingDate(),b.hatchingDate(),b.hatchedChicks(),b.hatchRate(),b.clearedAt(),b.deliveryDate(),b.deliveredChicks(),b.pricePerEgg(),gross,waived,b.totalAmount(),b.receivedAmount(),b.remainingAmount(),b.paymentStatus(),b.paidDate(),"",now()));
         // Full effective receipt ledger retained per event, including date and refund sign.
         queue("PAYMENT",b.id(),"LEDGER",row("",b.id(),c.id(),"LEDGER","",b.receivedAmount(),b.paymentStatus(),"","",now(),json.writeValueAsString(b.receipts().stream().map(r->Map.of("date",r.getDate().toString(),"amount",r.getAmount(),"type",r.getEntryType())).toList())));
     }
     public void payment(long batch,long customer,String event,String why,long actor,Map<String,Object> before,Map<String,Object> after){
         if(!enabled)return;queue("PAYMENT",batch,event,row("",batch,customer,event,"",after.get("collected"),after.get("status"),why,actor,now(),json.writeValueAsString(before),json.writeValueAsString(after)));
+    }
+    public void hatchCorrection(long batch,long actor,String reason,int old,int corrected,Timestamp time){
+        if(!enabled)return;queue("HATCH_AUDIT",batch,"HATCH_COUNT",row(batch,actor,reason,old,corrected,time.toString()));
     }
     // Finance events are stored in the existing atomic recovery journal. No new remote tab is required.
     private Map<String,Object> financeSnapshot(Map<String,Object> input){
@@ -174,7 +177,7 @@ public class RecoveryMirror {
         }else if(type.equals("CUSTOMER")){
             var list=ids("Customers","Customer ID");int target=findRow(list,key);if(event.equals("CREATED")&&target!=0)throw new IllegalStateException("Reused customer ID; stop sync and investigate");if(target==0)target=nextRow(list);grids.put("Customers",target);updates.add(valueRange("Customers",target,values));
             historyValues.addAll(Collections.nCopies(34,""));historyValues.add(json.writeValueAsString(values));
-        }else if(type.equals("FINANCE")){
+        }else if(type.equals("FINANCE")||type.equals("HATCH_AUDIT")){
             historyValues.addAll(Collections.nCopies(34,""));historyValues.add(json.writeValueAsString(values));
         }else{
             var list=ids("Payment History","Event ID");if(findRow(list,id)!=0)throw new IllegalStateException("Payment history exists without update event");int target=nextRow(list);grids.put("Payment History",target);values.set(0,id);while(values.size()<12)values.add("");updates.add(valueRange("Payment History",target,values));historyValues.addAll(Collections.nCopies(34,""));historyValues.add(json.writeValueAsString(values));
@@ -185,3 +188,4 @@ public class RecoveryMirror {
         post(base()+"/values:batchUpdate",Map.of("valueInputOption","RAW","data",updates));
     }
 }
+

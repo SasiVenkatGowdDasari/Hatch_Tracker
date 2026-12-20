@@ -33,7 +33,7 @@ public class FinanceService {
     public record Settlement(String requestKey,LocalDate date,BigDecimal reserve,boolean confirmed,BigDecimal expectedNagababu,BigDecimal expectedSasi){}
     public record Entry(String key,Long id,Long version,String type,String partner,String name,String batchCode,BigDecimal amount,LocalDate date,String notes,boolean included,BigDecimal balance){}
     public record Partner(String name,BigDecimal allocated,BigDecimal withdrawn,BigDecimal remaining,BigDecimal reimbursementDue){}
-    public record Summary(boolean configured,boolean owner,Opening opening,BigDecimal balance,BigDecimal collections,BigDecimal refunds,BigDecimal expenses,BigDecimal profit,BigDecimal withdrawals,BigDecimal outstanding,BigDecimal liabilities,List<Partner> partners,List<Entry> entries){}
+    public record Summary(boolean configured,boolean owner,Opening opening,BigDecimal balance,BigDecimal collections,BigDecimal refunds,BigDecimal expenses,BigDecimal profit,BigDecimal withdrawals,BigDecimal outstanding,BigDecimal liabilities,List<Partner> partners,List<Entry> entries,BigDecimal discounts){}
     private void guard(){UpgradeJournal.owner();if(admins.lockCapacityGuard().isEmpty())throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Finance lock unavailable.");}
     private boolean isOwner(){return UpgradeJournal.actor().getAuthorities().stream().anyMatch(a->a.getAuthority().equals("ROLE_OWNER"));}
     private LocalDate today(){return LocalDate.now(ZoneId.of("Asia/Kolkata"));}
@@ -64,13 +64,13 @@ public class FinanceService {
     private BigDecimal cash(Entry e){return switch(e.type()){case "COLLECTION","INVESTMENT"->e.amount();case "REFUND","EXPENSE","WITHDRAWAL","REIMBURSEMENT"->e.amount().negate();default->Z;};}
     public Summary summary(){guard();return summaryInternal();}
     private Summary summaryInternal(){
-        Opening o=opening();boolean owner=isOwner();var rows=new ArrayList<Entry>();BigDecimal outstanding=Z;
+        Opening o=opening();boolean owner=isOwner();var rows=new ArrayList<Entry>();BigDecimal outstanding=Z,discounts=Z;
         for(var p:payments.findAllForOverview()){
-            outstanding=outstanding.add(p.getRemainingAmount());int i=0;
+            outstanding=outstanding.add(p.getRemainingAmount());discounts=discounts.add(p.getDiscountAmount());int i=0;
             for(var r:p.getReceipts()){var d=r.getDate();if(d==null)throw new IllegalStateException("Payment date missing; finance requires reconciliation.");
                 rows.add(new Entry("P:"+p.getId()+":"+(i++),null,null,r.getAmount().signum()<0?"REFUND":"COLLECTION",null,p.getBatch().getCustomer().getName(),p.getBatch().getBatchCode(),r.getAmount().abs(),d,"Customer payment",o!=null&&!d.isBefore(o.startDate()),null));}
         }
-        if(o==null)return new Summary(false,owner,null,Z,Z,Z,Z,Z,Z,outstanding,Z,List.of(),List.copyOf(rows));
+        if(o==null)return new Summary(false,owner,null,Z,Z,Z,Z,Z,Z,outstanding,Z,List.of(),List.copyOf(rows),discounts);
         rows.addAll(manual());rows.sort(Comparator.comparing(Entry::date).thenComparing(e->e.id()==null?0:1).thenComparing(e->e.id()==null?0L:e.id()).thenComparing(Entry::key));
         var collections=sum(rows,"COLLECTION",null);var refunds=sum(rows,"REFUND",null);var expenses=sum(rows,"EXPENSE",null).add(sum(rows,"PERSONAL_EXPENSE",null));var profit=collections.subtract(refunds).subtract(expenses);
         var half=FinanceMath.half(profit);var withdrawals=sum(rows,"WITHDRAWAL",null);
@@ -82,7 +82,7 @@ public class FinanceService {
         }
         BigDecimal balance=o.bankBalance();var result=new ArrayList<Entry>();
         for(var e:rows){if(e.included())balance=balance.add(cash(e));result.add(new Entry(e.key(),e.id(),e.version(),e.type(),e.partner(),e.name(),e.batchCode(),e.amount(),e.date(),e.notes(),e.included(),e.included()?balance:null));}
-        return new Summary(true,owner,owner?o:new Opening(o.startDate(),o.bankBalance(),null,null),balance,collections,refunds,expenses,profit,withdrawals,outstanding,liabilities,owner?List.copyOf(partners):List.of(),List.copyOf(result));
+        return new Summary(true,owner,owner?o:new Opening(o.startDate(),o.bankBalance(),null,null),balance,collections,refunds,expenses,profit,withdrawals,outstanding,liabilities,owner?List.copyOf(partners):List.of(),List.copyOf(result),discounts);
     }
     private Partner partner(Summary s,String p){return s.partners().stream().filter(x->x.name().equals(p)).findFirst().orElseThrow(()->new IllegalArgumentException("Select a valid partner."));}
     private void validate(String type,String partner,BigDecimal amount,Summary s,BigDecimal reserve){
@@ -123,3 +123,4 @@ public class FinanceService {
     private Map<String,Object> snapshot(Entry e){return Map.of("amount",e.amount(),"date",e.date().toString(),"name",e.name(),"notes",e.notes(),"version",e.version(),"type",e.type());}
     public Object audit(){UpgradeJournal.owner();return db.queryForList("SELECT * FROM finance_audit_history ORDER BY audit_id DESC");}
 }
+

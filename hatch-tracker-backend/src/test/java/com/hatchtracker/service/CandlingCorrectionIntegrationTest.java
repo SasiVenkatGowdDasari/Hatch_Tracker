@@ -131,4 +131,31 @@ class CandlingCorrectionIntegrationTest {
         service.editBatch(batch.id(),new BatchEdit("HATCH",start.plusDays(21),60,true,null,null,null));
         mvc.perform(post(endpoint()).with(user(new AdminPrincipal(owner))).with(csrf()).contentType("application/json").content(body(80,59))).andExpect(status().isBadRequest());
     }
+    @Test void discountsAreOwnerOnlyAndPreserveCashHistory() throws Exception {
+        String endpoint="/api/batches/"+batch.id()+"/discount-correction";
+        String body="{\"expectedGross\":3000,\"expectedDiscount\":0,\"expectedReceived\":0,\"discount\":200,\"collection\":2800,\"paymentDate\":\""+start.plusDays(1)+"\",\"reason\":\"Discount approved\",\"confirmed\":true}";
+        mvc.perform(post(endpoint).with(user(new AdminPrincipal(admin))).with(csrf()).contentType("application/json").content(body)).andExpect(status().isForbidden());
+        mvc.perform(post(endpoint).with(user(new AdminPrincipal(owner))).with(csrf()).contentType("application/json").content(body)).andExpect(status().isOk()).andExpect(jsonPath("$.discountAmount").value(200)).andExpect(jsonPath("$.receivedAmount").value(2800)).andExpect(jsonPath("$.remainingAmount").value(0));
+        mvc.perform(post(endpoint).with(user(new AdminPrincipal(owner))).with(csrf()).contentType("application/json").content(body)).andExpect(status().isConflict());
+        String reversal="{\"expectedGross\":3000,\"expectedDiscount\":200,\"expectedReceived\":2800,\"discount\":0,\"collection\":0,\"reason\":\"Discount reversed\",\"confirmed\":true}";
+        mvc.perform(post(endpoint).with(user(new AdminPrincipal(owner))).with(csrf()).contentType("application/json").content(reversal)).andExpect(status().isOk()).andExpect(jsonPath("$.receivedAmount").value(2800)).andExpect(jsonPath("$.remainingAmount").value(200)).andExpect(jsonPath("$.paymentStatus").value("PARTIAL"));
+        assertEquals(2L,db.queryForObject("SELECT COUNT(*) FROM payment_audit_history WHERE batch_id=? AND action_type LIKE 'DISCOUNT_%'",Long.class,batch.id()));
+    }
+    @Test void hatchCorrectionDoesNotMoveSlotsAndRejectsAboveVeined() throws Exception {
+        service.editBatch(batch.id(),new BatchEdit("HATCH",start.plusDays(21),50,true,null,null,null));
+        String endpoint="/api/batches/"+batch.id()+"/hatch-correction";
+        String valid="{\"expectedHatchedChicks\":50,\"hatchedChicks\":60,\"reason\":\"Count corrected\",\"confirmed\":true}";
+        mvc.perform(post(endpoint).with(user(new AdminPrincipal(admin))).with(csrf()).contentType("application/json").content(valid.replace("60","81"))).andExpect(status().isBadRequest());
+        mvc.perform(post(endpoint).with(user(new AdminPrincipal(admin))).with(csrf()).contentType("application/json").content(valid)).andExpect(status().isOk()).andExpect(jsonPath("$.hatchedChicks").value(60)).andExpect(jsonPath("$.occupiedEggs").value(0));
+        mvc.perform(post(endpoint).with(user(new AdminPrincipal(admin))).with(csrf()).contentType("application/json").content(valid)).andExpect(status().isConflict());
+        mvc.perform(get("/api/batches/"+batch.id()+"/hatch-audit").with(user(new AdminPrincipal(admin)))).andExpect(status().isOk()).andExpect(jsonPath("$[0].reason").value("Count corrected"));
+    }
+    @Test void dayZeroScheduleAndLateDelivery() throws Exception{
+        assertEquals(start.plusDays(10),batch.scheduledCandlingDate());assertEquals(start.plusDays(21),batch.scheduledHatchingDate());
+        service.editBatch(batch.id(),new BatchEdit("HATCH",start.plusDays(21),50,true,null,null,null));
+        String uri="/api/batches/"+batch.id()+"/edit";
+        String body="{\"action\":\"DELIVER\",\"date\":\""+start.plusDays(23)+"\",\"count\":50,\"paymentStatus\":\"PAID\",\"removalConfirmed\":true}";
+        mvc.perform(post(uri).with(user(new AdminPrincipal(owner))).with(csrf()).contentType("application/json").content(body)).andExpect(status().isOk()).andExpect(jsonPath("$.deliveryDate").value(start.plusDays(23).toString()));
+    }
 }
+

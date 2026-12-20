@@ -1,0 +1,76 @@
+name: v1.2.1 corrections candidate verification
+on:
+  push:
+    branches:
+      - feature/hatchtrack-v1.2.1-corrections
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  frontend:
+    if: github.ref == 'refs/heads/feature/hatchtrack-v1.2.1-corrections'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: hatch-tracker-frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run test
+      - run: npm run build
+  backend:
+    if: github.ref == 'refs/heads/feature/hatchtrack-v1.2.1-corrections'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: disposable-ci-root-only
+          MYSQL_DATABASE: hatch_tracker_test
+          MYSQL_USER: hatch_test
+          MYSQL_PASSWORD: disposable-ci-test-only
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 --silent"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=15
+    env:
+      HATCH_TEST_DB_PASSWORD: disposable-ci-test-only
+      SPRING_PROFILES_ACTIVE: test
+      HATCH_CANDLING_CI: 'true'
+      HATCH_FINANCE_CI: 'true'
+      HT_SHEETS_ENABLED: 'false'
+      CLOUDINARY_CLOUD_NAME: ''
+      CLOUDINARY_API_KEY: ''
+      CLOUDINARY_API_SECRET: ''
+      HATCH_VAPID_PUBLIC: ''
+      HATCH_VAPID_PRIVATE: ''
+      HATCH_VAPID_SUBJECT: ''
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Apply additive migration twice in disposable MySQL only
+        env:
+          MYSQL_CONTAINER: ${{ job.services.mysql.id }}
+        run: |
+          docker exec -i -e MYSQL_PWD="$HATCH_TEST_DB_PASSWORD" "$MYSQL_CONTAINER" mysql -u hatch_test hatch_tracker_test < database/test-fixtures/finance-recovery-outbox.sql
+          for attempt in 1 2; do
+            docker exec -i -e MYSQL_PWD="$HATCH_TEST_DB_PASSWORD" "$MYSQL_CONTAINER" mysql -u hatch_test hatch_tracker_test < database/migrations/MODULE16_V1_1_4_CANDLING.sql
+            docker exec -i -e MYSQL_PWD="$HATCH_TEST_DB_PASSWORD" "$MYSQL_CONTAINER" mysql -u hatch_test hatch_tracker_test < database/migrations/MODULE17_V1_2_0_FINANCE.sql
+          done
+          docker exec -e MYSQL_PWD="$HATCH_TEST_DB_PASSWORD" "$MYSQL_CONTAINER" mysql -u hatch_test hatch_tracker_test -e 'SHOW CREATE TABLE candling_audit_history; SELECT COUNT(*) FROM candling_audit_history;'
+      - name: Full backend tests and isolated candling API tests
+        working-directory: hatch-tracker-backend
+        run: mvn -B -ntp clean test
+
