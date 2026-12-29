@@ -102,6 +102,28 @@ class FinanceIntegrationTest {
             .andExpect(status().isOk()).andExpect(jsonPath("$.balance").value(9000)).andExpect(jsonPath("$.expenseRequests[0].status").value("REJECTED"));
         assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM finance_entries",Integer.class));
     }
+    @Test void adminSeesFullHistoryAndBatchPendingDetails() throws Exception{
+        initialize();
+        business.create(new com.hatchtracker.controller.BusinessController.BatchInput(null,new com.hatchtracker.controller.BusinessController.CustomerInput(null,"CI village","9000000018","Finance","Customer"),10,day,day,"PARTIAL",30,new java.math.BigDecimal("100")));
+        mvc.perform(post("/api/finance/entries").with(user(new AdminPrincipal(owner))).with(csrf()).contentType("application/json").content(entry("finance-owner-withdraw-ci","WITHDRAWAL","Nagababu",100))).andExpect(status().isOk());
+        mvc.perform(get("/api/finance").with(user(new AdminPrincipal(admin))))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.owner").value(false)).andExpect(jsonPath("$.entries[?(@.type=='COLLECTION')]").isNotEmpty()).andExpect(jsonPath("$.entries[?(@.type=='WITHDRAWAL')]").isNotEmpty()).andExpect(jsonPath("$.pendingPayments[0].payable").value(300)).andExpect(jsonPath("$.pendingPayments[0].paid").value(100)).andExpect(jsonPath("$.pendingPayments[0].pending").value(200)).andExpect(jsonPath("$.pendingPayments[0].lastPaidDate").value(day.toString()));
+    }
+    @Test void deleteRequestKeepsLedgerUnchangedAndCannotDeleteApproved() throws Exception{
+        initialize();
+        String path="/api/finance/expense-requests",del="{\"decision\":\"DELETE\",\"confirmed\":true}";
+        mvc.perform(post(path).with(user(new AdminPrincipal(admin))).with(csrf()).contentType("application/json").content(entry("expense-delete-ci-01","EXPENSE","Nagababu",1000))).andExpect(status().isOk());
+        long id=db.queryForObject("SELECT request_id FROM finance_expense_requests WHERE request_key='expense-delete-ci-01'",Long.class);
+        mvc.perform(post(path+"/"+id+"/review").with(user(new AdminPrincipal(admin))).with(csrf()).contentType("application/json").content(del)).andExpect(status().isForbidden());
+        mvc.perform(post(path+"/"+id+"/review").with(user(new AdminPrincipal(owner))).with(csrf()).contentType("application/json").content(del)).andExpect(status().isOk()).andExpect(jsonPath("$.balance").value(10000)).andExpect(jsonPath("$.expenseRequests[0].status").value("DELETED_PENDING"));
+        mvc.perform(post(path+"/"+id+"/review").with(user(new AdminPrincipal(owner))).with(csrf()).contentType("application/json").content("{\"decision\":\"APPROVED\",\"confirmed\":true}")).andExpect(status().isConflict());
+        assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM finance_entries",Integer.class));
+        mvc.perform(post(path).with(user(new AdminPrincipal(admin))).with(csrf()).contentType("application/json").content(entry("expense-delete-ci-02","EXPENSE","Nagababu",500))).andExpect(status().isOk());
+        long approved=db.queryForObject("SELECT request_id FROM finance_expense_requests WHERE request_key='expense-delete-ci-02'",Long.class);
+        mvc.perform(post(path+"/"+approved+"/review").with(user(new AdminPrincipal(owner))).with(csrf()).contentType("application/json").content("{\"decision\":\"APPROVED\",\"confirmed\":true}")).andExpect(status().isOk());
+        mvc.perform(post(path+"/"+approved+"/review").with(user(new AdminPrincipal(owner))).with(csrf()).contentType("application/json").content(del)).andExpect(status().isConflict());
+        assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM finance_entries",Integer.class));
+    }
     @Test void noDuplicateExpense() throws Exception{
         initialize();
         String body=entry("finance-test-expense-2","EXPENSE","Nagababu",1000);
