@@ -104,7 +104,7 @@ class FinanceIntegrationTest {
     }
     @Test void adminSeesFullHistoryAndBatchPendingDetails() throws Exception{
         initialize();
-        business.create(new com.hatchtracker.controller.BusinessController.BatchInput(null,new com.hatchtracker.controller.BusinessController.CustomerInput(null,"CI village","9000000018","Finance","Customer"),10,day,day,"PARTIAL",30,new java.math.BigDecimal("100")));
+        mvc.perform(post("/api/batches").with(user(new AdminPrincipal(owner))).with(csrf()).contentType("application/json").content("{\"customer\":{\"village\":\"CI village\",\"phoneNumber\":\"9000000018\",\"firstName\":\"Finance\",\"lastName\":\"Customer\"},\"totalEggs\":10,\"receivedDate\":\""+day+"\",\"incubationStartDate\":\""+day+"\",\"paymentStatus\":\"PARTIAL\",\"pricePerEgg\":30,\"amountReceived\":100}")).andExpect(status().isCreated());
         mvc.perform(post("/api/finance/entries").with(user(new AdminPrincipal(owner))).with(csrf()).contentType("application/json").content(entry("finance-owner-withdraw-ci","WITHDRAWAL","Nagababu",100))).andExpect(status().isOk());
         mvc.perform(get("/api/finance").with(user(new AdminPrincipal(admin))))
             .andExpect(status().isOk()).andExpect(jsonPath("$.owner").value(false)).andExpect(jsonPath("$.entries[?(@.type=='COLLECTION')]").isNotEmpty()).andExpect(jsonPath("$.entries[?(@.type=='WITHDRAWAL')]").isNotEmpty()).andExpect(jsonPath("$.pendingPayments[0].payable").value(300)).andExpect(jsonPath("$.pendingPayments[0].paid").value(100)).andExpect(jsonPath("$.pendingPayments[0].pending").value(200)).andExpect(jsonPath("$.pendingPayments[0].lastPaidDate").value(day.toString()));
