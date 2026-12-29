@@ -202,8 +202,11 @@ public class BusinessService {
                 if(onCredit){
                     if(!Boolean.TRUE.equals(input.confirmOutstandingDelivery()))throw new IllegalArgumentException("Full payment required unless the owner confirms delivery with outstanding payment.");
                     UpgradeJournal.owner();
-                    if(deliveryPayment.getPaymentStatus()!=com.hatchtracker.enums.PaymentStatus.PARTIAL||deliveryPayment.getReceivedAmount().signum()<=0||deliveryPayment.getRemainingAmount().signum()<=0)
-                        throw new IllegalArgumentException("Record a positive partial payment before delivery with outstanding balance.");
+                    var status=deliveryPayment.getPaymentStatus();
+                    boolean unpaid=status==com.hatchtracker.enums.PaymentStatus.PENDING&&deliveryPayment.getReceivedAmount().signum()==0;
+                    boolean partial=status==com.hatchtracker.enums.PaymentStatus.PARTIAL&&deliveryPayment.getReceivedAmount().signum()>0;
+                    if((!unpaid&&!partial)||deliveryPayment.getRemainingAmount().signum()<=0)
+                        throw new IllegalArgumentException("Delivery with outstanding balance requires a valid pending or partial payment.");
                 }
                 HatchingRecord h=hatchings.findByBatch_Id(id).orElseThrow();
                 if(date.isBefore(b.getIncubationStartDate().plusDays(21))) throw new IllegalArgumentException("Delivery must be at least 21 days after incubation start.");
