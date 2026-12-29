@@ -62,6 +62,35 @@ class CandlingCorrectionIntegrationTest {
     }
     String endpoint(){return "/api/batches/"+batch.id()+"/candling-correction";}
     String body(int expected,int count){return "{\"expectedVeinedEggs\":"+expected+",\"veinedEggs\":"+count+",\"reason\":\"Count entry error\",\"confirmed\":true}";}
+    @Test void day19PlacementIsIndependentAndStopsReminder() throws Exception {
+        var before=service.dashboard().reminders().stream().filter(r->r.batchId().equals(batch.id())&&r.action().equals("PLACE_DOWN")).findFirst().orElseThrow();
+        assertEquals(start.plusDays(19),before.dueDate());
+        assertEquals("OVERDUE",before.timing());
+        String path="/api/batches/"+batch.id()+"/place-eggs-down";
+        mvc.perform(post(path).with(user(new AdminPrincipal(admin))).with(csrf()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.eggsPlacedDownDate").value(LocalDate.now(ZoneId.of("Asia/Kolkata")).toString()))
+            .andExpect(jsonPath("$.status").value("CANDLED")).andExpect(jsonPath("$.occupiedEggs").value(80))
+            .andExpect(jsonPath("$.currentDay").value(25));
+        mvc.perform(post(path).with(user(new AdminPrincipal(owner))).with(csrf())).andExpect(status().isOk());
+        assertFalse(service.dashboard().reminders().stream().anyMatch(r->r.batchId().equals(batch.id())&&r.action().equals("PLACE_DOWN")));
+        assertTrue(service.dashboard().reminders().stream().anyMatch(r->r.batchId().equals(batch.id())&&r.action().equals("HATCH")));
+        var saved=service.batches("").stream().filter(b->b.id().equals(batch.id())).findFirst().orElseThrow();
+        assertEquals(0,batch.totalAmount().compareTo(saved.totalAmount()));
+        assertEquals(80,saved.occupiedEggs());
+    }
+    @Test void day19ReminderAppearsOnCorrectDateAndRejectsEarlyConfirmation() throws Exception {
+        start=LocalDate.now(ZoneId.of("Asia/Kolkata")).minusDays(19);
+        var due=makeBatch("9000000005",20);
+        service.editBatch(due.id(),new BatchEdit("CANDLE",start.plusDays(10),15,true,null,null,null));
+        assertTrue(service.dashboard().reminders().stream().anyMatch(r->r.batchId().equals(due.id())&&r.action().equals("PLACE_DOWN")&&r.timing().equals("TODAY")));
+        start=start.plusDays(1);
+        var early=makeBatch("9000000006",20);
+        service.editBatch(early.id(),new BatchEdit("CANDLE",start.plusDays(10),15,true,null,null,null));
+        String path="/api/batches/"+early.id()+"/place-eggs-down";
+        mvc.perform(post(path).with(user(new AdminPrincipal(admin))).with(csrf())).andExpect(status().isBadRequest());
+        mvc.perform(post(path).with(user(new AdminPrincipal(admin)))).andExpect(status().isForbidden());
+        assertTrue(service.dashboard().reminders().stream().anyMatch(r->r.batchId().equals(early.id())&&r.action().equals("PLACE_DOWN")&&r.timing().equals("UPCOMING")));
+    }
     @Test void adminMayIncreaseAndOwnerMayDecrease() throws Exception{
         mvc.perform(post(endpoint()).with(user(new AdminPrincipal(admin))).with(csrf()).contentType("application/json").content(body(80,85)))
             .andExpect(status().isOk()).andExpect(jsonPath("$.veinedEggs").value(85)).andExpect(jsonPath("$.occupiedEggs").value(85)).andExpect(jsonPath("$.totalEggs").value(100));
@@ -158,4 +187,5 @@ class CandlingCorrectionIntegrationTest {
         mvc.perform(post(uri).with(user(new AdminPrincipal(owner))).with(csrf()).contentType("application/json").content(body)).andExpect(status().isOk()).andExpect(jsonPath("$.deliveryDate").value(start.plusDays(23).toString()));
     }
 }
+
 

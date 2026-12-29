@@ -23,11 +23,12 @@ public final class ReminderNotificationPayload {
     }
 
     public static byte[] reminders(List<BusinessService.Reminder> reminders) {
-        var groups = List.of(new Group("CANDLE"), new Group("HATCH"), new Group("DELIVERY"));
+        var groups = List.of(new Group("CANDLE"), new Group("HATCH"), new Group("DELIVERY"), new Group("PLACE_DOWN"));
         for (var reminder : reminders) {
             switch (reminder.action()) {
                 case "CANDLE" -> groups.get(0).all.add(reminder);
                 case "HATCH" -> groups.get(1).all.add(reminder);
+                case "PLACE_DOWN" -> groups.get(3).all.add(reminder);
                 case "CLEAR", "DELIVER" -> groups.get(2).all.add(reminder);
                 default -> { /* Scheduler already excludes unsupported actions. */ }
             }
@@ -90,3 +91,4 @@ public final class ReminderNotificationPayload {
         return out.append('"').toString();
     }
 }
+

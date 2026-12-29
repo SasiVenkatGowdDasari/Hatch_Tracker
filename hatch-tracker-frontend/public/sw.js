@@ -14,6 +14,7 @@ self.addEventListener("fetch", event => {
 // Native notification appearance and action availability depend on the OS/browser.
 const reminderLabels = {
     CANDLE: { title: "🥚 Day 10 Candling | 10వ రోజు గుడ్ల పరీక్ష", unit: "eggs / గుడ్లు" },
+    PLACE_DOWN: { title: "Day 19: Place veined eggs down | 19వ రోజు ఎదిగిన గుడ్లను కింద పెట్టండి", unit: "veined eggs / ఎదిగిన గుడ్లు" },
     HATCH: { title: "🐣 Day 21 Hatching | 21వ రోజు పిల్లలు పొదగడం", unit: "veined eggs / ఎదిగిన గుడ్లు" },
     DELIVERY: { title: "🚚 Delivery & Clearance | అప్పగింత & ఖాళీ చేయడం", unit: "chicks / పిల్లలు" },
 };
@@ -81,3 +82,4 @@ self.addEventListener("notificationclick", event => {
         return self.clients.openWindow(target);
     })());
 });
+

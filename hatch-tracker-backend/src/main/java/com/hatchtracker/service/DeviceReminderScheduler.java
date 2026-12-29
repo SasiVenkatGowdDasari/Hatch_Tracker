@@ -67,7 +67,8 @@ public class DeviceReminderScheduler {
  }
  static boolean eligible(PushDevice d,BusinessService.Reminder r){
   if("OVERDUE".equals(r.timing())&&!d.overdue)return false;
-  return switch(r.action()){case "CANDLE"->d.candling;case "HATCH"->d.hatching;case "CLEAR","DELIVER"->d.delivery;default->false;};
+  return switch(r.action()){case "CANDLE"->d.candling;case "HATCH","PLACE_DOWN"->d.hatching;case "CLEAR","DELIVER"->d.delivery;default->false;};
  }
  private void finish(String id,String state){db.update("UPDATE notification_history SET state=CASE WHEN ?='RETRY' AND attempts>=3 THEN 'REJECTED' ELSE ? END,updated_at=? WHERE id=?",state,state,LocalDateTime.now(IST),id);}
 }
+

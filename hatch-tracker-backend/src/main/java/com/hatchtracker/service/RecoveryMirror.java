@@ -48,7 +48,7 @@ public class RecoveryMirror {
         if(!enabled)return;
         var c=b.customer(); var gross=b.pricePerEgg()==null?null:b.pricePerEgg().multiply(BigDecimal.valueOf(b.totalEggs()));
         var waived=gross==null||b.totalAmount()==null?BigDecimal.ZERO:gross.subtract(b.totalAmount());
-        queue("BATCH",b.id(),event,row(b.id().toString(),c.id().toString(),b.batchCode(),c.firstName(),c.lastName(),c.phoneNumber(),c.alternativePhoneNumber(),c.village(),b.status(),b.receivedDate(),b.incubationStartDate(),b.totalEggs(),b.occupiedEggs(),b.scheduledCandlingDate(),b.candlingDate(),b.veinedEggs(),b.veinedEggs()==null?null:b.totalEggs()-b.veinedEggs(),b.scheduledHatchingDate(),b.hatchingDate(),b.hatchedChicks(),b.hatchRate(),b.clearedAt(),b.deliveryDate(),b.deliveredChicks(),b.pricePerEgg(),gross,waived,b.totalAmount(),b.receivedAmount(),b.remainingAmount(),b.paymentStatus(),b.paidDate(),"",now()));
+        queue("BATCH",b.id(),event,row(b.id().toString(),c.id().toString(),b.batchCode(),c.firstName(),c.lastName(),c.phoneNumber(),c.alternativePhoneNumber(),c.village(),b.status(),b.receivedDate(),b.incubationStartDate(),b.totalEggs(),b.occupiedEggs(),b.scheduledCandlingDate(),b.candlingDate(),b.veinedEggs(),b.veinedEggs()==null?null:b.totalEggs()-b.veinedEggs(),b.scheduledHatchingDate(),b.hatchingDate(),b.hatchedChicks(),b.hatchRate(),b.clearedAt(),b.deliveryDate(),b.deliveredChicks(),b.pricePerEgg(),gross,waived,b.totalAmount(),b.receivedAmount(),b.remainingAmount(),b.paymentStatus(),b.paidDate(),"",now(),b.eggsPlacedDownDate()));
         // Full effective receipt ledger retained per event, including date and refund sign.
         queue("PAYMENT",b.id(),"LEDGER",row("",b.id(),c.id(),"LEDGER","",b.receivedAmount(),b.paymentStatus(),"","",now(),json.writeValueAsString(b.receipts().stream().map(r->Map.of("date",r.getDate().toString(),"amount",r.getAmount(),"type",r.getEntryType())).toList())));
     }
@@ -170,7 +170,11 @@ public class RecoveryMirror {
         if(type.equals("BATCH")){
             var active=ids("Active Batches","Batch ID");var completed=ids("Completed Batches","Batch ID");int a=findRow(active,key),c=findRow(completed,key);
             if(event.equals("CREATED")&&(a!=0||c!=0))throw new IllegalStateException("Reused batch ID; stop sync and investigate");
-            values.set(32,Long.toString(revision));values.set(33,now());historyValues.addAll(values);historyValues.add("");
+            // Preserve existing workbook columns and older queued snapshots.
+            // The last history cell carries the extra Day 19 recovery field.
+            Object placement=values.size()>34?values.removeLast():null;
+            values.set(32,Long.toString(revision));values.set(33,now());historyValues.addAll(values);
+            historyValues.add(placement==null?"":json.writeValueAsString(Map.of("eggsPlacedDownDate",placement)));
             boolean delivered="DELIVERED".equals(values.get(8));boolean deleted=event.equals("DELETED");
             if(delivered||deleted){int target=c==0?nextRow(completed):c;grids.put("Completed Batches",target);if(deleted)values.set(8,"DELETED");updates.add(valueRange("Completed Batches",target,values));if(a!=0){grids.put("Active Batches",a);updates.add(valueRange("Active Batches",a,Collections.nCopies(34,"")));}}
             else {if(c!=0)throw new IllegalStateException("Previously archived batch reappeared active; manual recovery required");int target=a==0?nextRow(active):a;grids.put("Active Batches",target);updates.add(valueRange("Active Batches",target,values));}
@@ -188,4 +192,5 @@ public class RecoveryMirror {
         post(base()+"/values:batchUpdate",Map.of("valueInputOption","RAW","data",updates));
     }
 }
+
 
