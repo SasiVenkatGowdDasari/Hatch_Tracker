@@ -6,8 +6,8 @@ import { Egg, Users, Layers, CalendarDays, RefreshCw, Truck, Clock, Flashlight, 
 
 import { getDashboard } from "../services/businessService";
 
-const labels={CANDLE:"Day 10 — Candling",HATCH:"Day 21 — Hatching",CLEAR:"Confirm physical clearance",DELIVER:"Deliver chicks"};
-const units={CANDLE:"eggs",HATCH:"veined eggs",CLEAR:"hatched chicks",DELIVER:"chicks"};
+const labels={CANDLE:"Day 10 — Candling",PLACE_DOWN:"Day 19 — Place veined eggs down",HATCH:"Day 21 — Hatching",CLEAR:"Confirm physical clearance",DELIVER:"Deliver chicks"};
+const units={CANDLE:"eggs",PLACE_DOWN:"veined eggs",HATCH:"veined eggs",CLEAR:"hatched chicks",DELIVER:"chicks"};
 const panel="rounded-2xl border border-emerald-100 bg-white p-4 shadow-sm";
 export default function DashboardPage(){
 
@@ -28,7 +28,7 @@ export default function DashboardPage(){
  const reminders=data?.reminders??[];
  const due=reminders.filter(r=>r.timing!=="UPCOMING");
  const metrics=[["Total customers",data?.totalCustomers,Users],["Active batches",data?.activeBatches,Layers],["Candling due",due.filter(r=>r.action==="CANDLE").length,Flashlight],["Hatching due",due.filter(r=>r.action==="HATCH").length,Egg],["Pending deliveries",reminders.filter(r=>["CLEAR","DELIVER"].includes(r.action)).length,Truck],["Overdue tasks",due.filter(r=>r.timing==="OVERDUE").length,Clock]];
- const visibleReminders=reminders.filter(r=>!view|| (view==="active"?["CANDLE","HATCH"].includes(r.action):view==="candling"?r.action==="CANDLE"&&r.timing!=="UPCOMING":view==="hatching"?r.action==="HATCH"&&r.timing!=="UPCOMING":view==="delivery"?["CLEAR","DELIVER"].includes(r.action):r.timing==="OVERDUE"));
+ const visibleReminders=reminders.filter(r=>!view|| (view==="active"?["CANDLE","PLACE_DOWN","HATCH"].includes(r.action):view==="candling"?r.action==="CANDLE"&&r.timing!=="UPCOMING":view==="hatching"?r.action==="HATCH"&&r.timing!=="UPCOMING":view==="delivery"?["CLEAR","DELIVER"].includes(r.action):r.timing==="OVERDUE"));
  const destinations=["/customers","/profile/batches","/dashboard?tasks=candling","/dashboard?tasks=hatching","/dashboard?tasks=delivery","/dashboard?tasks=overdue"];
  useEffect(()=>{window.scrollTo(0,0);},[view]);
  return <main className="mx-auto max-w-5xl space-y-5">
@@ -47,7 +47,7 @@ export default function DashboardPage(){
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2"><h3 className="flex items-center gap-2 font-bold"><CalendarDays size={20} className="text-emerald-700"/>{heading}</h3><span className={`rounded-full px-3 py-1 text-xs font-semibold ${timing==="OVERDUE"&&tasks.length?"bg-red-50 text-red-700":"bg-emerald-50 text-emerald-800"}`}>{tasks.length} tasks</span></div>
       {!tasks.length&&<p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-500">No {timing==="TODAY"?"tasks due today":timing.toLowerCase()+" tasks"}.</p>}
       <div className="grid gap-3 md:grid-cols-2">{tasks.map(r=>{
-        const Icon=({CANDLE:Flashlight,HATCH:Egg,CLEAR:Layers,DELIVER:Truck})[r.action]||CalendarDays;
+        const Icon=({CANDLE:Flashlight,PLACE_DOWN:Layers,HATCH:Egg,CLEAR:Layers,DELIVER:Truck})[r.action]||CalendarDays;
         const late=Math.max(0,Math.round((Date.parse(data.today)-Date.parse(r.dueDate))/86400000));
         const date=new Date(r.dueDate+"T00:00:00Z").toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric",timeZone:"UTC"});
         return <OriginLink key={`${r.batchId}-${r.action}`} to={`/customers/${r.customer.id}/batches/${r.batchId}?action=${r.action}`} className="group block min-w-0 rounded-2xl border border-emerald-100 bg-gradient-to-br from-white to-emerald-50/50 p-3 shadow-sm transition duration-200 hover:border-emerald-300 hover:shadow-md focus-visible:outline-2 focus-visible:outline-emerald-600 active:scale-[0.99] motion-reduce:transition-none">
@@ -61,3 +61,4 @@ export default function DashboardPage(){
   </>}
  </main>;
 }
+

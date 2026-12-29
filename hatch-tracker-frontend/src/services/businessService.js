@@ -16,6 +16,7 @@ export const createBatch = body => write("/batches", "POST", body);
 export const updateCustomer = (id,body) => write(`/customers/${id}`, "PUT", body);
 export const startBatch = (id,date) => write(`/batches/${id}/start`, "POST", {incubationStartDate:date});
 
+export const placeEggsDown = id => write(`/batches/${id}/place-eggs-down`, "POST", {});
 export const editBatch = (id,body) => write(`/batches/${id}/edit`, "POST", body);
 
 export const deleteBatch = (id,confirmed) => write(`/batches/${id}?removalConfirmed=${confirmed}`, "DELETE");
@@ -38,3 +39,4 @@ export const candlingAudit=id=>apiGet(`/batches/${id}/candling-audit`);
 export const correctDiscount=(id,body)=>write(`/batches/${id}/discount-correction`,"POST",body);
 export const correctHatch=(id,body)=>write(`/batches/${id}/hatch-correction`,"POST",body);
 export const hatchAudit=id=>apiGet(`/batches/${id}/hatch-audit`);
+

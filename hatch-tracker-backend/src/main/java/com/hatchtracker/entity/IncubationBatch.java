@@ -93,6 +93,9 @@ public class IncubationBatch {
     private LocalDate scheduledHatchingDate;
 
 
+    @Column(name = "eggs_placed_down_date")
+    private LocalDate eggsPlacedDownDate;
+
     // Batch Status
 
     @Enumerated(EnumType.STRING)
@@ -324,6 +327,14 @@ public class IncubationBatch {
         return scheduledHatchingDate;
     }
 
+    public LocalDate getEggsPlacedDownDate() { return eggsPlacedDownDate; }
+
+    public void markEggsPlacedDown(LocalDate date) {
+        if (status != BatchStatus.CANDLED || incubationStartDate == null || date == null || date.isBefore(incubationStartDate.plusDays(19)) || occupiedEggs <= 0)
+            throw new IllegalArgumentException("Egg placement is available from Day 19 for candled batches with veined eggs.");
+        if (eggsPlacedDownDate == null) eggsPlacedDownDate = date;
+    }
+
     public BatchStatus getStatus() {
         return status;
     }
@@ -354,3 +365,4 @@ public class IncubationBatch {
         return version;
     }
 }
+

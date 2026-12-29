@@ -13,6 +13,12 @@ describe("Live dashboard",()=>{
     exact: true
 })).toBeInTheDocument();expect(await screen.findByRole("progressbar")).toHaveAttribute("aria-valuenow","40");expect(screen.getByText("1960 available")).toBeInTheDocument();});
  it("links reminders to the correct batch",async()=>{renderPage();expect(await screen.findByRole("link",{name:/Day 10 — Candling/})).toHaveAttribute("href","/customers/1/batches/2?action=CANDLE");});
+ it("shows the Day 19 reminder and opens its batch",async()=>{
+   getDashboard.mockResolvedValue({...snapshot,reminders:[{...snapshot.reminders[0],action:"PLACE_DOWN",count:12}]});
+   renderPage();
+   expect(await screen.findByRole("link",{name:/Day 19 — Place veined eggs down/})).toHaveAttribute("href","/customers/1/batches/2?action=PLACE_DOWN");
+ });
  it("does not show payment overview",async()=>{renderPage();await screen.findByRole("progressbar");expect(screen.queryByText(/payment overview/i)).not.toBeInTheDocument();});
  it("shows API error",async()=>{getDashboard.mockRejectedValue(new Error("Unavailable"));renderPage();expect(await screen.findByRole("alert")).toHaveTextContent("Unavailable");});
 });
+

@@ -28,6 +28,11 @@ class ReminderNotificationPayloadTest {
         assertFalse(json.contains("Private"));
         assertFalse(json.contains("9999999999"));
     }
+    @Test void includesSeparateDay19Group() {
+        String json = text(ReminderNotificationPayload.reminders(List.of(row(1,"DAY19","PLACE_DOWN","TODAY",15))));
+        assertTrue(json.contains("\"kind\":\"PLACE_DOWN\",\"count\":1"));
+        assertTrue(json.contains("[\"DAY19\",\"2026-12-01\",15,\"TODAY\",\"PLACE_DOWN\"]"));
+    }
     @Test void emptyCategoriesAreOmitted() {
         String json = text(ReminderNotificationPayload.reminders(List.of(row(1,"A","HATCH","TODAY",5))));
         assertFalse(json.contains("\"kind\":\"CANDLE\""));
@@ -55,3 +60,4 @@ class ReminderNotificationPayloadTest {
         assertTrue(json.contains("నోటిఫికేషన్లు"));
     }
 }
+

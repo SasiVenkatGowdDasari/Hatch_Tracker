@@ -38,6 +38,7 @@ public class BusinessController {
     public record BatchEdit(@NotBlank String action,@NotNull LocalDate date,@Min(0) Integer count,boolean removalConfirmed, @Pattern(regexp="PAID|PENDING|PARTIAL") String paymentStatus, Integer pricePerEgg, java.math.BigDecimal amountReceived, Boolean confirmOutstandingDelivery) {
         public BatchEdit(String action,LocalDate date,Integer count,boolean removalConfirmed,String paymentStatus,Integer pricePerEgg,java.math.BigDecimal amountReceived){this(action,date,count,removalConfirmed,paymentStatus,pricePerEgg,amountReceived,false);}
     }
+    @PostMapping("/batches/{id}/place-eggs-down") public Object placeEggsDown(@PathVariable Long id){return service.placeEggsDown(id);}
     @PostMapping("/batches/{id}/edit") public Object edit(@PathVariable Long id,@Valid @RequestBody BatchEdit input) { return service.editBatch(id,input); }
     public record PaymentCorrection(@NotNull @Min(1) @Max(100000) Integer pricePerEgg,@NotNull com.hatchtracker.enums.PaymentStatus status,@NotNull java.math.BigDecimal amount,LocalDate paymentDate,@NotBlank @Size(max=500) String reason,@NotBlank @Pattern(regexp="CORRECT|REFUND|WAIVE") String operation) {}
     public record DateCorrection(@NotNull LocalDate receivedDate,LocalDate incubationStartDate,@NotBlank @Size(max=500) String reason,@Min(1) @Max(2000) Integer totalEggs) {
@@ -61,4 +62,5 @@ public class BusinessController {
     @DeleteMapping("/customers/{id}") @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteCustomer(@PathVariable Long id,@RequestParam(defaultValue="false") boolean removalConfirmed) { service.deleteCustomer(id,removalConfirmed); }
 }
+
 

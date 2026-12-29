@@ -37,7 +37,9 @@ public class BusinessService {
     }
     public record BatchView(Long id,String batchCode,CustomerView customer,int totalEggs,int occupiedEggs,
         LocalDate receivedDate,LocalDate incubationStartDate,LocalDate scheduledCandlingDate,
-        LocalDate scheduledHatchingDate,BatchStatus status,BigDecimal totalAmount,BigDecimal pricePerEgg,String paymentStatus,Integer veinedEggs,Integer hatchedChicks,BigDecimal hatchRate,Integer deliveredChicks,LocalDate paidDate,LocalDate candlingDate,LocalDate hatchingDate,LocalDate deliveryDate,boolean feedbackAvailable,String feedbackVideoUrl,String feedbackThumbnailUrl, BigDecimal receivedAmount, BigDecimal remainingAmount, List<Payment.Receipt> receipts, java.time.LocalDateTime clearedAt) {
+        LocalDate scheduledHatchingDate,BatchStatus status,BigDecimal totalAmount,BigDecimal pricePerEgg,String paymentStatus,Integer veinedEggs,Integer hatchedChicks,BigDecimal hatchRate,Integer deliveredChicks,LocalDate paidDate,LocalDate candlingDate,LocalDate hatchingDate,LocalDate deliveryDate,boolean feedbackAvailable,String feedbackVideoUrl,String feedbackThumbnailUrl, BigDecimal receivedAmount, BigDecimal remainingAmount, List<Payment.Receipt> receipts, java.time.LocalDateTime clearedAt, LocalDate eggsPlacedDownDate) {
+        public LocalDate getScheduledEggPlacementDate(){return incubationStartDate==null?null:incubationStartDate.plusDays(19);}
+        public Long getCurrentDay(){return incubationStartDate==null||status!=BatchStatus.INCUBATING&&status!=BatchStatus.CANDLED?null:java.time.temporal.ChronoUnit.DAYS.between(incubationStartDate,LocalDate.now(ReminderSchedule.IST));}
         public BigDecimal getDiscountAmount(){
             if(pricePerEgg==null||totalAmount==null||"WAIVED".equals(paymentStatus))return BigDecimal.ZERO;
             return pricePerEgg.multiply(BigDecimal.valueOf(totalEggs)).subtract(totalAmount).max(BigDecimal.ZERO);
@@ -51,7 +53,7 @@ public class BusinessService {
         HatchingRecord h=hatchings.findByBatch_Id(b.getId()).orElse(null);
         DeliveryRecord d=deliveries.findByBatch_Id(b.getId()).orElse(null);
         FeedbackVideo video=videos.findByBatch_Id(b.getId()).orElse(null);
-        return new BatchView(b.getId(),b.getBatchCode(),view(b.getCustomer()),b.getTotalEggs(),b.getOccupiedEggs(),b.getReceivedDate(),b.getIncubationStartDate(),b.getScheduledCandlingDate(),b.getScheduledHatchingDate(),b.getStatus(),p==null?null:p.getTotalAmount(),p==null?null:p.getPricePerEgg(),p==null?null:p.getPaymentStatus().name(),c==null?null:c.getVeinedEggs(),h==null?null:h.getHatchedChicks(),c==null||h==null?null:com.hatchtracker.util.HatchRateCalculator.calculateHatchRate(c.getVeinedEggs(),h.getHatchedChicks()),d==null?null:d.getDeliveredChicks(),p==null?null:p.getPaidDate(),c==null?null:c.getCandlingDate(),h==null?null:h.getHatchingDate(),d==null?null:d.getDeliveryDate(),video!=null,null,null,p==null?null:p.getReceivedAmount(),p==null?null:p.getRemainingAmount(),p==null?List.of():p.getReceipts(),b.getIncubatorClearedAt());
+        return new BatchView(b.getId(),b.getBatchCode(),view(b.getCustomer()),b.getTotalEggs(),b.getOccupiedEggs(),b.getReceivedDate(),b.getIncubationStartDate(),b.getScheduledCandlingDate(),b.getScheduledHatchingDate(),b.getStatus(),p==null?null:p.getTotalAmount(),p==null?null:p.getPricePerEgg(),p==null?null:p.getPaymentStatus().name(),c==null?null:c.getVeinedEggs(),h==null?null:h.getHatchedChicks(),c==null||h==null?null:com.hatchtracker.util.HatchRateCalculator.calculateHatchRate(c.getVeinedEggs(),h.getHatchedChicks()),d==null?null:d.getDeliveredChicks(),p==null?null:p.getPaidDate(),c==null?null:c.getCandlingDate(),h==null?null:h.getHatchingDate(),d==null?null:d.getDeliveryDate(),video!=null,null,null,p==null?null:p.getReceivedAmount(),p==null?null:p.getRemainingAmount(),p==null?List.of():p.getReceipts(),b.getIncubatorClearedAt(),b.getEggsPlacedDownDate());
     }
     private Customer customer(Long id) { return customers.findById(id).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Customer not found.")); }
     private void guard() { if(admins.lockCapacityGuard().isEmpty()) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Capacity guard unavailable."); }
@@ -72,7 +74,12 @@ public class BusinessService {
             switch(b.getStatus()) {
                 case RECEIVED -> { pending++; continue; }
                 case INCUBATING -> { active++; action="CANDLE"; due=b.getScheduledCandlingDate(); count=b.getTotalEggs(); }
-                case CANDLED -> { active++; action="HATCH"; due=b.getScheduledHatchingDate(); count=candlings.findByBatch_Id(b.getId()).orElseThrow().getVeinedEggs(); }
+                case CANDLED -> {
+                    active++; action="HATCH"; due=b.getScheduledHatchingDate(); count=candlings.findByBatch_Id(b.getId()).orElseThrow().getVeinedEggs();
+                    LocalDate placementDue=b.getIncubationStartDate().plusDays(19);
+                    if(count>0 && b.getEggsPlacedDownDate()==null && !placementDue.isAfter(now.plusDays(2)))
+                        reminders.add(new Reminder(b.getId(),b.getBatchCode(),view(b.getCustomer()),"PLACE_DOWN",placementDue,count,placementDue.isBefore(now)?"OVERDUE":placementDue.equals(now)?"TODAY":"UPCOMING"));
+                }
                 case HATCHED -> { var h=hatchings.findByBatch_Id(b.getId()).orElseThrow(); action=b.getOccupiedEggs()>0?"CLEAR":"DELIVER"; due=h.getHatchingDate(); count=h.getHatchedChicks(); }
                 default -> { continue; }
             }
@@ -131,6 +138,16 @@ public class BusinessService {
         if(batches.calculateTotalOccupiedEggs()+b.getTotalEggs()>2000) throw new ResponseStatusException(HttpStatus.CONFLICT,"Insufficient incubator capacity.");
         if(b.getBatchCode().startsWith("PENDING-")) b.finalizePendingCode(finalCode(b.getCustomer(),date));
         b.setIncubationStartDate(date); b.setOccupiedEggs(b.getTotalEggs()); b.setStatus(BatchStatus.INCUBATING);
+    }
+
+    /** Separate physical confirmation; never updates payment, egg counts or the lifecycle status. */
+    @Transactional(isolation=Isolation.READ_COMMITTED)
+    public BatchView placeEggsDown(Long id) {
+        UpgradeJournal.actor(); guard();
+        var b=batches.findById(id).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Batch not found."));
+        if(b.getEggsPlacedDownDate()!=null) return view(b); // safe retry
+        b.markEggsPlacedDown(today());
+        return publish(batches.saveAndFlush(b));
     }
 
     @Transactional(isolation=Isolation.READ_COMMITTED)
@@ -269,6 +286,7 @@ public class BusinessService {
         if((b.getStatus()==BatchStatus.RECEIVED)!=(start==null)) throw new IllegalArgumentException("Use Start incubation to start a received batch.");
         var c=candlings.findByBatch_Id(id).orElse(null); var h=hatchings.findByBatch_Id(id).orElse(null); var d=deliveries.findByBatch_Id(id).orElse(null);
         if(c!=null && (start==null || c.getCandlingDate().isBefore(start.plusDays(5)) || c.getCandlingDate().isAfter(start.plusDays(11)))) throw new IllegalArgumentException("Corrected start conflicts with recorded candling.");
+        if(b.getEggsPlacedDownDate()!=null && (start==null || b.getEggsPlacedDownDate().isBefore(start.plusDays(19)))) throw new IllegalArgumentException("Corrected start conflicts with recorded Day 19 egg placement.");
         if(h!=null && (start==null || h.getHatchingDate().isBefore(start.plusDays(21)))) throw new IllegalArgumentException("Corrected start conflicts with recorded hatching.");
         if(d!=null && (start==null || d.getDeliveryDate().isBefore(start.plusDays(21)))) throw new IllegalArgumentException("Corrected start conflicts with recorded delivery.");
         if(b.getIncubatorClearedAt()!=null && start!=null && b.getIncubatorClearedAt().toLocalDate().isBefore(start.plusDays(21))) throw new IllegalArgumentException("Corrected start conflicts with clearance.");
@@ -364,4 +382,5 @@ public class BusinessService {
         if(mirror!=null) mirror.customer(view(c),"DELETED"); customers.delete(c); customers.flush();
     }
 }
+
 
