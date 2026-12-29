@@ -36,7 +36,9 @@ public class FinanceService {
     public record ExpenseInput(String requestKey,BigDecimal amount,LocalDate date,String reason,String notes){}
     public record ExpenseReview(String decision,String note,boolean confirmed){}
     public record ExpenseRequest(long id,BigDecimal amount,LocalDate date,String reason,String notes,String submittedName,String status,Long approvedEntryId,String reviewNote){}
-    public record Summary(boolean configured,boolean owner,Opening opening,BigDecimal balance,BigDecimal collections,BigDecimal refunds,BigDecimal expenses,BigDecimal profit,BigDecimal withdrawals,BigDecimal outstanding,BigDecimal liabilities,List<Partner> partners,List<Entry> entries,BigDecimal discounts,List<ExpenseRequest> expenseRequests){}
+    public record PaymentReceipt(BigDecimal amount,LocalDate date,String type){}
+    public record PendingPayment(long batchId,String customer,String batchCode,LocalDate billingDate,BigDecimal gross,BigDecimal payable,BigDecimal paid,BigDecimal pending,LocalDate lastPaidDate,List<PaymentReceipt> receipts){}
+    public record Summary(boolean configured,boolean owner,Opening opening,BigDecimal balance,BigDecimal collections,BigDecimal refunds,BigDecimal expenses,BigDecimal profit,BigDecimal withdrawals,BigDecimal outstanding,BigDecimal liabilities,List<Partner> partners,List<Entry> entries,BigDecimal discounts,List<ExpenseRequest> expenseRequests,List<PendingPayment> pendingPayments){}
     private void guard(){UpgradeJournal.actor();if(admins.lockCapacityGuard().isEmpty())throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Finance lock unavailable.");}
     private boolean isOwner(){return UpgradeJournal.actor().getAuthorities().stream().anyMatch(a->a.getAuthority().equals("ROLE_OWNER"));}
     private LocalDate today(){return LocalDate.now(ZoneId.of("Asia/Kolkata"));}
@@ -67,13 +69,18 @@ public class FinanceService {
     private BigDecimal cash(Entry e){return switch(e.type()){case "COLLECTION","INVESTMENT"->e.amount();case "REFUND","EXPENSE","WITHDRAWAL","REIMBURSEMENT"->e.amount().negate();default->Z;};}
     public Summary summary(){guard();return summaryInternal();}
     private Summary summaryInternal(){
-        Opening o=opening();boolean owner=isOwner();var rows=new ArrayList<Entry>();BigDecimal outstanding=Z,discounts=Z;
+        Opening o=opening();boolean owner=isOwner();var rows=new ArrayList<Entry>();var pendingPayments=new ArrayList<PendingPayment>();BigDecimal outstanding=Z,discounts=Z;
         for(var p:payments.findAllForOverview()){
             outstanding=outstanding.add(p.getRemainingAmount());discounts=discounts.add(p.getDiscountAmount());int i=0;
+            if(p.getRemainingAmount().signum()>0){
+                var receipts=p.getReceipts().stream().map(r->new PaymentReceipt(r.getAmount(),r.getDate(),r.getEntryType())).sorted(Comparator.comparing(PaymentReceipt::date)).toList();
+                var lastPaid=receipts.stream().filter(r->r.amount().signum()>0).map(PaymentReceipt::date).max(LocalDate::compareTo).orElse(null);
+                pendingPayments.add(new PendingPayment(p.getBatch().getId(),p.getBatch().getCustomer().getName(),p.getBatch().getBatchCode(),p.getBillingDate(),p.getPricePerEgg().multiply(BigDecimal.valueOf(p.getBatch().getTotalEggs())),p.getTotalAmount(),p.getReceivedAmount(),p.getRemainingAmount(),lastPaid,receipts));
+            }
             for(var r:p.getReceipts()){var d=r.getDate();if(d==null)throw new IllegalStateException("Payment date missing; finance requires reconciliation.");
                 rows.add(new Entry("P:"+p.getId()+":"+(i++),null,null,r.getAmount().signum()<0?"REFUND":"COLLECTION",null,p.getBatch().getCustomer().getName(),p.getBatch().getBatchCode(),r.getAmount().abs(),d,"Customer payment",o!=null&&!d.isBefore(o.startDate()),null));}
         }
-        if(o==null)return new Summary(false,owner,null,Z,Z,Z,Z,Z,Z,outstanding,Z,List.of(),owner?List.copyOf(rows):List.of(),discounts,List.of());
+        if(o==null)return new Summary(false,owner,null,Z,Z,Z,Z,Z,Z,outstanding,Z,List.of(),List.copyOf(rows),discounts,List.of(),List.copyOf(pendingPayments));
         rows.addAll(manual());rows.sort(Comparator.comparing(Entry::date).thenComparing(e->e.id()==null?0:1).thenComparing(e->e.id()==null?0L:e.id()).thenComparing(Entry::key));
         var collections=sum(rows,"COLLECTION",null);var refunds=sum(rows,"REFUND",null);var expenses=sum(rows,"EXPENSE",null).add(sum(rows,"PERSONAL_EXPENSE",null));var profit=collections.subtract(refunds).subtract(expenses);
         var half=FinanceMath.half(profit);var withdrawals=sum(rows,"WITHDRAWAL",null);
@@ -85,7 +92,7 @@ public class FinanceService {
         }
         BigDecimal balance=o.bankBalance();var result=new ArrayList<Entry>();
         for(var e:rows){if(e.included())balance=balance.add(cash(e));result.add(new Entry(e.key(),e.id(),e.version(),e.type(),e.partner(),e.name(),e.batchCode(),e.amount(),e.date(),e.notes(),e.included(),e.included()?balance:null));}
-        return new Summary(true,owner,owner?o:new Opening(o.startDate(),o.bankBalance(),null,null),balance,collections,refunds,expenses,profit,withdrawals,outstanding,liabilities,List.copyOf(partners),owner?List.copyOf(result):result.stream().filter(e->e.type().equals("EXPENSE")).toList(),discounts,expenseRequests(owner));
+        return new Summary(true,owner,owner?o:new Opening(o.startDate(),o.bankBalance(),null,null),balance,collections,refunds,expenses,profit,withdrawals,outstanding,liabilities,List.copyOf(partners),List.copyOf(result),discounts,expenseRequests(owner),List.copyOf(pendingPayments));
     }
     private Partner partner(Summary s,String p){return s.partners().stream().filter(x->x.name().equals(p)).findFirst().orElseThrow(()->new IllegalArgumentException("Select a valid partner."));}
     private void validate(String type,String partner,BigDecimal amount,Summary s,BigDecimal reserve){
@@ -121,8 +128,15 @@ public class FinanceService {
     }
     public Summary reviewExpense(long id,ExpenseReview in){
         UpgradeJournal.owner();guard();var o=required();
-        if(!in.confirmed()||!Set.of("APPROVED","REJECTED").contains(Objects.toString(in.decision(),"")))throw new IllegalArgumentException("Confirm a valid review decision.");
+        if(!in.confirmed()||!Set.of("APPROVED","REJECTED","DELETE").contains(Objects.toString(in.decision(),"")))throw new IllegalArgumentException("Confirm a valid review decision.");
         var request=expenseRequests(true).stream().filter(r->r.id()==id).findFirst().orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Expense request not found."));
+        if(in.decision().equals("DELETE")){
+            if(!Set.of("PENDING","REJECTED").contains(request.status())||request.approvedEntryId()!=null)throw new ResponseStatusException(HttpStatus.CONFLICT,"Only unapproved requests may be deleted.");
+            // Preserve original rejection metadata and the underlying request for recovery/audit.
+            db.update("UPDATE finance_expense_requests SET status=?,reviewed_by=COALESCE(reviewed_by,?),reviewed_at=COALESCE(reviewed_at,?) WHERE request_id=?","DELETED_"+request.status(),UpgradeJournal.actor().getAdminId(),Timestamp.from(Instant.now()),id);
+            mirror.financeExpenseRequest(db.queryForMap("SELECT * FROM finance_expense_requests WHERE request_id=?",id),"EXPENSE_REQUEST_DELETED");
+            return summaryInternal();
+        }
         if(!request.status().equals("PENDING"))throw new ResponseStatusException(HttpStatus.CONFLICT,"Expense request already reviewed. Refresh finance.");
         String note=str(in.note(),500,false);Long entryId=null;
         if(in.decision().equals("APPROVED")){
