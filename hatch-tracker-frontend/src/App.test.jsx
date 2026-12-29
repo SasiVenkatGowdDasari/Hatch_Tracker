@@ -40,6 +40,8 @@ vi.mock("./pages/DashboardPage", () => ({
     default: () => <h1>Administrator Dashboard</h1>
 }));
 
+vi.mock("./pages/FinancePage",()=>({default:()=> <h1>Finance Page</h1>}));
+
 vi.mock("./pages/ProfilePage", () => ({
     default: () => <h1>Administrator Profile</h1>
 }));
@@ -89,7 +91,11 @@ function TestApp() {
 // ==========================================
 
 describe("App routing configuration", () => {
-    it.each(["/finance","/profile/payments"])("redirects admins away from %s",async path=>{
+    it("allows Admin finance",async()=>{
+        renderWithAuth(<TestApp/>,{auth:createAuthState("authenticated"),initialEntries:["/finance"]});
+        expect(await screen.findByText("Finance Page")).toBeInTheDocument();
+    });
+    it.each(["/profile/payments"])("redirects admins away from %s",async path=>{
         renderWithAuth(<TestApp/>,{auth:createAuthState("authenticated"),initialEntries:[path]});
         expect(await screen.findByText("Administrator Dashboard")).toBeInTheDocument();
         expect(screen.getByTestId("current-location")).toHaveTextContent("/dashboard");

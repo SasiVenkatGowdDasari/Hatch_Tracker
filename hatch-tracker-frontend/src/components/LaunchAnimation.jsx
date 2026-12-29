@@ -3,8 +3,8 @@ import {launchParticle} from "../utils/launchMotion";
 
 const LOGO = "/icons/venkat-512.png";
 const GRID = 32;
-const HOLD_MS = 260;
-const FLIGHT_MS = 1080;
+const HOLD_MS = 420;
+const FLIGHT_MS = 1450;
 const MAX_WAIT_MS = 2400;
 
 function centerOf(rect) {
@@ -36,11 +36,13 @@ export default function LaunchAnimation() {
     const overlayRef=useRef(null);
     const logoRef=useRef(null);
     const canvasRef=useRef(null);
+    const formedRef=useRef(null);
 
     useEffect(()=>{
         const overlay=overlayRef.current;
         const logo=logoRef.current;
         const canvas=canvasRef.current;
+        const formed=formedRef.current;
         const reduced=window.matchMedia?.("(prefers-reduced-motion: reduce)");
         let frame=0, finished=false, timeout=0;
         const startTime=performance.now();
@@ -83,6 +85,8 @@ export default function LaunchAnimation() {
             const progress=(now-flightStart)/FLIGHT_MS;
             if(progress>=1){finish();return;}
             const target=centerOf(targetRect);
+            Object.assign(formed.style,{left:targetRect.left+"px",top:targetRect.top+"px",width:targetRect.width+"px",height:targetRect.height+"px",borderRadius:getComputedStyle(targetEl).borderRadius,opacity:String(Math.max(0,Math.min(1,(progress-.82)/.18)))});
+
             for(const particle of particles){
                 const point=launchParticle(particle,progress,origin,target,{width,height});
                 ctx.globalAlpha=point.alpha;
@@ -106,5 +110,6 @@ export default function LaunchAnimation() {
         <div className="launch-backdrop"/>
         <img className="launch-art" src={LOGO} alt="" width={220} height={220} ref={logoRef} fetchPriority="high"/>
         <canvas className="launch-particles" ref={canvasRef}/>
+        <img className="launch-formed" src="/logo.png" alt="" ref={formedRef}/>
     </div>;
 }
