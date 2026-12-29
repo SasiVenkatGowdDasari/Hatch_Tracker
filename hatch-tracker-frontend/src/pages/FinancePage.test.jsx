@@ -3,7 +3,7 @@ import {MemoryRouter} from "react-router-dom";
 import {beforeEach,describe,it,expect,vi} from "vitest";
 import FinancePage from "./FinancePage";
 import {getFinance,settleFinance} from "../services/financeService";
-vi.mock("../services/financeService",()=>({getFinance:vi.fn(),setupFinance:vi.fn(),historicalSetupFinance:vi.fn(),addFinance:vi.fn(),correctFinance:vi.fn(),settleFinance:vi.fn(),getFinanceAudit:vi.fn()}));
+vi.mock("../services/financeService",()=>({getFinance:vi.fn(),setupFinance:vi.fn(),historicalSetupFinance:vi.fn(),addFinance:vi.fn(),correctFinance:vi.fn(),settleFinance:vi.fn(),getFinanceAudit:vi.fn(),submitFinanceExpense:vi.fn(),reviewFinanceExpense:vi.fn()}));
 const entry={key:"F:1",id:1,version:0,type:"EXPENSE",name:"Electricity",amount:1500,date:"2026-12-13",notes:"",included:true,balance:8500};
 function show(data){getFinance.mockResolvedValue(data);return render(<MemoryRouter><FinancePage/></MemoryRouter>);}
 describe("finance interface",()=>{
@@ -40,6 +40,17 @@ describe("finance interface",()=>{
     fireEvent.click(confirm);
     fireEvent.click(save);
     expect(settleFinance).toHaveBeenCalledWith(expect.objectContaining({reserve:"100",expectedNagababu:504,expectedSasi:627}));
+ });
+ it("shows Admin profits and pending requests but no owner actions",async()=>{
+    show({configured:true,owner:false,opening:{startDate:"2026-12-01"},balance:10000,collections:10000,expenses:0,profit:10000,withdrawals:0,liabilities:0,outstanding:0,partners:[{name:"Nagababu",allocated:5000,remaining:5000,withdrawn:0},{name:"Sasi",allocated:5000,remaining:5000,withdrawn:0}],entries:[],expenseRequests:[{id:1,reason:"Electricity",amount:500,date:"2026-12-13",submittedName:"Admin",status:"PENDING"}]});
+    expect(await screen.findByText("Nagababu")).toBeInTheDocument();
+    expect(screen.getByText("Sasi")).toBeInTheDocument();
+    expect(screen.getByText("Pending approval")).toBeInTheDocument();
+    expect(screen.queryByRole("button",{name:"Withdraw share"})).not.toBeInTheDocument();
+    expect(screen.queryByRole("button",{name:"Distribute remaining profit"})).not.toBeInTheDocument();
+    expect(screen.queryByRole("button",{name:"Approve & debit"})).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button",{name:"+ Submit expense for approval"}));
+    expect(screen.getByRole("button",{name:"Submit for approval"})).toBeInTheDocument();
  });
  it("shows full dates and opens edit form for owner",async()=>{
     show({configured:true,owner:true,opening:{startDate:"2026-12-01",bankBalance:10000},balance:8500,collections:0,refunds:0,expenses:1500,profit:-1500,withdrawals:0,outstanding:0,liabilities:0,partners:[{name:"Nagababu",allocated:4250,remaining:4250,withdrawn:0,reimbursementDue:0},{name:"Sasi",allocated:4250,remaining:4250,withdrawn:0,reimbursementDue:0}],entries:[entry]});

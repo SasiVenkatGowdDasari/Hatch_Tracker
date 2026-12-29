@@ -65,6 +65,9 @@ public class RecoveryMirror {
     public void financeOpening(Map<String,Object> opening){
         if(!enabled)return;queue("FINANCE",1,"OPENING",row("OPENING",1,json.writeValueAsString(financeSnapshot(opening)),"",now()));
     }
+    public void financeExpenseRequest(Map<String,Object> request,String event){
+        if(!enabled)return;long id=((Number)request.get("request_id")).longValue();queue("FINANCE",id,event,row(event,id,json.writeValueAsString(financeSnapshot(request)),"",now()));
+    }
     public void financeEntry(Map<String,Object> entry,String event,Map<String,Object> audit){
         if(!enabled)return;long id=((Number)entry.get("entry_id")).longValue();queue("FINANCE",id,event,row(event,id,json.writeValueAsString(financeSnapshot(entry)),audit==null?"":json.writeValueAsString(financeSnapshot(audit)),now()));
     }

@@ -68,8 +68,8 @@ export default function App() {
 
                     <Route path="/profile/admins" element={<ManageAdminsPage />} />
                     <Route path="/profile/batches" element={<BatchRegisterPage />} />
+                    <Route path="/finance" element={<FinancePage />} />
                     <Route element={<OwnerRoute />}>
-                        <Route path="/finance" element={<FinancePage />} />
                         <Route path="/profile/payments" element={<PaymentHistoryPage />} />
                     </Route>
                     <Route path="/customers/new" element={<BusinessPage key="new" register />} />

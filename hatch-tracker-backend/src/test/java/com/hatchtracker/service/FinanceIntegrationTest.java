@@ -71,9 +71,10 @@ class FinanceIntegrationTest {
             .andExpect(status().isOk()).andExpect(jsonPath("$.withdrawals").value(2400));
         mvc.perform(get("/api/finance/audit").with(user(new AdminPrincipal(owner)))).andExpect(status().isOk()).andExpect(jsonPath("$[0].reason").value("Entry mistake"));
     }
-    @Test void adminCannotReadOrWriteFinance() throws Exception{
+    @Test void adminCanReadButCannotDirectlyWriteFinance() throws Exception{
         initialize();
-        for(String path:java.util.List.of("/api/finance","/api/finance/audit","/api/payments/overview"))
+        mvc.perform(get("/api/finance").with(user(new AdminPrincipal(admin)))).andExpect(status().isOk()).andExpect(jsonPath("$.owner").value(false)).andExpect(jsonPath("$.partners.length()").value(2));
+        for(String path:java.util.List.of("/api/finance/audit","/api/payments/overview"))
             mvc.perform(get(path).with(user(new AdminPrincipal(admin)))).andExpect(status().isForbidden());
         for(String type:java.util.List.of("EXPENSE","WITHDRAWAL"))
             mvc.perform(post("/api/finance/entries").with(user(new AdminPrincipal(admin))).with(csrf()).contentType("application/json").content(entry("finance-denied-"+type,type,"Nagababu",1000))).andExpect(status().isForbidden());
@@ -81,6 +82,25 @@ class FinanceIntegrationTest {
         mvc.perform(put("/api/finance/entries/1").with(user(new AdminPrincipal(admin))).with(csrf()).contentType("application/json").content("{}")).andExpect(status().isForbidden());
         assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM finance_entries",Integer.class));
         mvc.perform(get("/api/finance").with(user(new AdminPrincipal(owner)))).andExpect(status().isOk());
+    }
+    @Test void expenseApprovalDebitsOnceAndRejectsWithoutDebit() throws Exception{
+        initialize();
+        String path="/api/finance/expense-requests";
+        String body=entry("expense-request-ci-01","EXPENSE","Nagababu",1000);
+        mvc.perform(post(path).with(user(new AdminPrincipal(admin))).with(csrf()).contentType("application/json").content(body))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.balance").value(10000)).andExpect(jsonPath("$.partners[0].remaining").value(5000)).andExpect(jsonPath("$.expenseRequests[0].status").value("PENDING"));
+        assertEquals(0,db.queryForObject("SELECT COUNT(*) FROM finance_entries",Integer.class));
+        long id=db.queryForObject("SELECT request_id FROM finance_expense_requests WHERE request_key='expense-request-ci-01'",Long.class);
+        String approve="{\"decision\":\"APPROVED\",\"confirmed\":true}";
+        mvc.perform(post(path+"/"+id+"/review").with(user(new AdminPrincipal(admin))).with(csrf()).contentType("application/json").content(approve)).andExpect(status().isForbidden());
+        mvc.perform(post(path+"/"+id+"/review").with(user(new AdminPrincipal(owner))).with(csrf()).contentType("application/json").content(approve))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.balance").value(9000)).andExpect(jsonPath("$.partners[0].remaining").value(4500)).andExpect(jsonPath("$.partners[1].remaining").value(4500)).andExpect(jsonPath("$.expenseRequests[0].status").value("APPROVED"));
+        mvc.perform(post(path+"/"+id+"/review").with(user(new AdminPrincipal(owner))).with(csrf()).contentType("application/json").content(approve)).andExpect(status().isConflict());
+        mvc.perform(post(path).with(user(new AdminPrincipal(admin))).with(csrf()).contentType("application/json").content(entry("expense-request-ci-02","EXPENSE","Nagababu",500))).andExpect(status().isOk());
+        long rejected=db.queryForObject("SELECT request_id FROM finance_expense_requests WHERE request_key='expense-request-ci-02'",Long.class);
+        mvc.perform(post(path+"/"+rejected+"/review").with(user(new AdminPrincipal(owner))).with(csrf()).contentType("application/json").content("{\"decision\":\"REJECTED\",\"confirmed\":true}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.balance").value(9000)).andExpect(jsonPath("$.expenseRequests[0].status").value("REJECTED"));
+        assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM finance_entries",Integer.class));
     }
     @Test void noDuplicateExpense() throws Exception{
         initialize();
