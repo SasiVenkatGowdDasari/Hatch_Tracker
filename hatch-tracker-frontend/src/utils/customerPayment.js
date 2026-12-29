@@ -6,6 +6,7 @@ export function customerPaymentTotals(batches){
 export function deliveryPaymentAllowed({payment,validAdvance,paidAfter,afterCollection,isOwner,confirmed}){
     if(!validAdvance)return false;
     if(payment==="PAID"||payment==="WAIVED")return true;
+    if(payment==="PENDING")return Boolean(paidAfter===0&&isOwner&&confirmed&&afterCollection>0);
     if(payment!=="PARTIAL"||paidAfter<=0)return false;
     return afterCollection===0||Boolean(isOwner&&confirmed&&afterCollection>0);
 }

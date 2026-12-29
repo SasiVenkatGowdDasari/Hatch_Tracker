@@ -1,0 +1,2 @@
+# Owner unpaid delivery
+Owner may record delivery with no payment or with partial payment only after explicit approval of an outstanding balance. Full balance remains payable; no receipt or finance credit is created until payment is collected. Existing role, hatching, count and clearance restrictions stay unchanged. The existing payment audit records DELIVERY_WITH_DUE. No schema migration is required.

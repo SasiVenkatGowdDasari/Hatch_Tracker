@@ -134,6 +134,25 @@ class CandlingCorrectionIntegrationTest {
         mvc.perform(post(editEndpoint()).with(user(new AdminPrincipal(owner))).with(csrf()).contentType("application/json").content("{\"action\":\"COLLECT\",\"date\":\""+LocalDate.now(ZoneId.of("Asia/Kolkata"))+"\",\"amountReceived\":2000,\"removalConfirmed\":false}"))
           .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("DELIVERED")).andExpect(jsonPath("$.paymentStatus").value("PAID")).andExpect(jsonPath("$.remainingAmount").value(0)).andExpect(jsonPath("$.receivedAmount").value(3000));
     }
+    String unpaidDeliveryBody(boolean confirmed){
+        return "{\"action\":\"DELIVER\",\"date\":\""+LocalDate.now(ZoneId.of("Asia/Kolkata"))+"\",\"count\":60,\"removalConfirmed\":false,\"paymentStatus\":\"PENDING\",\"confirmOutstandingDelivery\":"+confirmed+"}";
+    }
+    @Test void ownerMayDeliverUnpaidAndCollectLater() throws Exception{
+        hatchForDelivery();
+        mvc.perform(post(editEndpoint()).with(user(new AdminPrincipal(owner))).with(csrf()).contentType("application/json").content(unpaidDeliveryBody(true)))
+          .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("DELIVERED")).andExpect(jsonPath("$.paymentStatus").value("PENDING")).andExpect(jsonPath("$.receivedAmount").value(0)).andExpect(jsonPath("$.remainingAmount").value(3000)).andExpect(jsonPath("$.receipts").isEmpty());
+        assertEquals(1L,db.queryForObject("SELECT COUNT(*) FROM payment_audit_history WHERE batch_id=? AND action_type='DELIVERY_WITH_DUE'",Long.class,batch.id()));
+        mvc.perform(post(editEndpoint()).with(user(new AdminPrincipal(owner))).with(csrf()).contentType("application/json").content("{\"action\":\"COLLECT\",\"date\":\""+LocalDate.now(ZoneId.of("Asia/Kolkata"))+"\",\"amountReceived\":3000,\"removalConfirmed\":false}"))
+          .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("DELIVERED")).andExpect(jsonPath("$.paymentStatus").value("PAID")).andExpect(jsonPath("$.remainingAmount").value(0)).andExpect(jsonPath("$.receivedAmount").value(3000));
+    }
+    @Test void ownerMustConfirmUnpaidDelivery() throws Exception{
+        hatchForDelivery();
+        mvc.perform(post(editEndpoint()).with(user(new AdminPrincipal(owner))).with(csrf()).contentType("application/json").content(unpaidDeliveryBody(false))).andExpect(status().isBadRequest());
+    }
+    @Test void adminCannotAuthorizeUnpaidDelivery() throws Exception{
+        hatchForDelivery();
+        mvc.perform(post(editEndpoint()).with(user(new AdminPrincipal(admin))).with(csrf()).contentType("application/json").content(unpaidDeliveryBody(true))).andExpect(status().isForbidden());
+    }
     @Test void adminCannotAuthorizePartialDelivery() throws Exception{
         hatchForDelivery();
         mvc.perform(post(editEndpoint()).with(user(new AdminPrincipal(admin))).with(csrf()).contentType("application/json").content(deliveryBody(true,1000))).andDo(org.springframework.test.web.servlet.result.MockMvcResultHandlers.print()).andExpect(status().isForbidden());
