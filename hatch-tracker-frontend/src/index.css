@@ -184,3 +184,16 @@ body,.admin-shell,.public-premium{background:radial-gradient(ellipse at top left
  #root .notification-time{min-height:44px;margin-top:5px;}
  #root dialog[open]{max-height:90dvh;}
 }
+
+/* App launch: an opt-in motion layer, never a replacement for session checks. */
+.launch-overlay{position:fixed;inset:0;z-index:1000;overflow:hidden;pointer-events:auto;isolation:isolate}
+.launch-overlay[hidden]{display:none}
+.launch-backdrop{position:absolute;inset:0;background:rgba(232,248,239,.48);backdrop-filter:blur(15px);-webkit-backdrop-filter:blur(15px);transition:opacity 400ms ease-out}
+.launch-art{position:absolute;left:50%;top:50%;width:clamp(150px,56vw,250px);height:auto;transform:translate(-50%,-50%);border-radius:23%;box-shadow:0 14px 40px rgba(6,45,31,.20)}
+.launch-particles{position:absolute;inset:0;width:100%;height:100%;opacity:0;pointer-events:none}
+.launch-overlay[data-phase="flight"]{pointer-events:none}
+.launch-overlay[data-phase="flight"] .launch-backdrop{opacity:0}
+.launch-overlay[data-phase="flight"] .launch-art{visibility:hidden}
+.launch-overlay[data-phase="flight"] .launch-particles{opacity:1}
+#root:has(.launch-overlay[data-active]) [data-launch-logo]{opacity:0}
+@media(prefers-reduced-motion:reduce){.launch-overlay{display:none!important}#root:has(.launch-overlay[data-active]) [data-launch-logo]{opacity:1}}

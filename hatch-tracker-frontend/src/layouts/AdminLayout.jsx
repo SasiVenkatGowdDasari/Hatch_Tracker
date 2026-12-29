@@ -32,7 +32,7 @@ export default function AdminLayout() {
 
                         <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-brand-100">
 
-                            <img src="/logo.png" alt="" width={44} height={44} className="size-11 rounded-xl object-contain" />
+                            <img data-launch-logo="" src="/logo.png" alt="" width={44} height={44} className="size-11 rounded-xl object-contain" />
 
                         </div>
 

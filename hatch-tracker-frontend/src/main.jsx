@@ -5,6 +5,7 @@ import { BrowserRouter } from "react-router-dom";
 
 import AuthProvider from "./context/AuthProvider";
 import App from "./App.jsx";
+import LaunchAnimation from "./components/LaunchAnimation";
 
 import "./index.css";
 
@@ -17,6 +18,7 @@ createRoot(document.getElementById("root")).render(
             <AuthProvider>
 
                 <App />
+                <LaunchAnimation />
 
             </AuthProvider>
 
