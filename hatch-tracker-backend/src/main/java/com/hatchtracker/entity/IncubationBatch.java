@@ -330,7 +330,7 @@ public class IncubationBatch {
     public LocalDate getEggsPlacedDownDate() { return eggsPlacedDownDate; }
 
     public void markEggsPlacedDown(LocalDate date) {
-        if (status != BatchStatus.CANDLED || incubationStartDate == null || date == null || date.isBefore(incubationStartDate.plusDays(19)) || occupiedEggs <= 0)
+        if ((status != BatchStatus.CANDLED && status != BatchStatus.HATCHED) || incubationStartDate == null || date == null || date.isBefore(incubationStartDate.plusDays(19)) || occupiedEggs <= 0)
             throw new IllegalArgumentException("Egg placement is available from Day 19 for candled batches with veined eggs.");
         if (eggsPlacedDownDate == null) eggsPlacedDownDate = date;
     }

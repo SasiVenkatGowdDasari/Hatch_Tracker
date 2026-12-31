@@ -40,3 +40,5 @@ export const correctDiscount=(id,body)=>write(`/batches/${id}/discount-correctio
 export const correctHatch=(id,body)=>write(`/batches/${id}/hatch-correction`,"POST",body);
 export const hatchAudit=id=>apiGet(`/batches/${id}/hatch-audit`);
 
+
+export const updateHatchCount=(id,body)=>write(`/batches/${id}/hatch-count`,"POST",body);

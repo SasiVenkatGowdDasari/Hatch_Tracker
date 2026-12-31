@@ -62,6 +62,38 @@ class CandlingCorrectionIntegrationTest {
     }
     String endpoint(){return "/api/batches/"+batch.id()+"/candling-correction";}
     String body(int expected,int count){return "{\"expectedVeinedEggs\":"+expected+",\"veinedEggs\":"+count+",\"reason\":\"Count entry error\",\"confirmed\":true}";}
+    @Test void zeroVeinedStopsLifecycleButRetainsPayment() throws Exception {
+        mvc.perform(post(endpoint()).with(user(new AdminPrincipal(admin))).with(csrf()).contentType("application/json").content(body(80,0)))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.hatchingStopped").value(true)).andExpect(jsonPath("$.occupiedEggs").value(0)).andExpect(jsonPath("$.paymentStatus").value("PENDING"));
+        assertFalse(service.dashboard().reminders().stream().anyMatch(r->r.batchId().equals(batch.id())));
+        mvc.perform(post("/api/batches/"+batch.id()+"/hatch-count").with(user(new AdminPrincipal(admin))).with(csrf()).contentType("application/json").content("{\"count\":0}")).andExpect(status().isBadRequest());
+        mvc.perform(post(editEndpoint()).with(user(new AdminPrincipal(owner))).with(csrf()).contentType("application/json").content("{\"action\":\"PAID\",\"date\":\""+start.plusDays(25)+"\",\"removalConfirmed\":false}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.paymentStatus").value("PAID")).andExpect(jsonPath("$.hatchingStopped").value(true));
+        assertFalse(service.dashboard().reminders().stream().anyMatch(r->r.batchId().equals(batch.id())));
+    }
+    @Test void liveHatchingFromDay19WithSafeAdjustments() throws Exception {
+        start=LocalDate.now(ZoneId.of("Asia/Kolkata")).minusDays(19);
+        var early=makeBatch("9000000019",20);
+        service.editBatch(early.id(),new BatchEdit("CANDLE",start.plusDays(10),12,true,null,null,null));
+        String uri="/api/batches/"+early.id()+"/hatch-count";
+        mvc.perform(post(uri).with(user(new AdminPrincipal(admin))).with(csrf()).contentType("application/json").content("{\"count\":5}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.hatchedChicks").value(5)).andExpect(jsonPath("$.occupiedEggs").value(12)).andExpect(jsonPath("$.paymentStatus").value("PENDING"));
+        mvc.perform(post(uri).with(user(new AdminPrincipal(admin))).with(csrf()).contentType("application/json").content("{\"expectedCount\":5,\"count\":6}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.hatchedChicks").value(6));
+        mvc.perform(post(uri).with(user(new AdminPrincipal(owner))).with(csrf()).contentType("application/json").content("{\"expectedCount\":6,\"count\":5}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.hatchedChicks").value(5));
+        mvc.perform(post(uri).with(user(new AdminPrincipal(admin))).with(csrf()).contentType("application/json").content("{\"expectedCount\":6,\"count\":7}")).andExpect(status().isConflict());
+        mvc.perform(post(uri).with(user(new AdminPrincipal(admin))).with(csrf()).contentType("application/json").content("{\"expectedCount\":5,\"count\":13}")).andExpect(status().isBadRequest());
+        mvc.perform(post(uri).with(user(new AdminPrincipal(admin))).with(csrf()).contentType("application/json").content("{\"expectedCount\":5,\"count\":-1}")).andExpect(status().isBadRequest());
+        assertTrue(service.dashboard().reminders().stream().anyMatch(r->r.batchId().equals(early.id())&&r.action().equals("HATCH")));
+        assertFalse(service.dashboard().reminders().stream().anyMatch(r->r.batchId().equals(early.id())&&r.action().equals("DELIVER")));
+        mvc.perform(post("/api/batches/"+early.id()+"/edit").with(user(new AdminPrincipal(admin))).with(csrf()).contentType("application/json").content("{\"action\":\"CLEAR\",\"date\":\""+start.plusDays(19)+"\",\"removalConfirmed\":true}")).andExpect(status().isBadRequest());
+    }
+    @Test void liveCountLocksAfterDelivery() throws Exception {
+        hatchForDelivery();
+        mvc.perform(post(editEndpoint()).with(user(new AdminPrincipal(owner))).with(csrf()).contentType("application/json").content(unpaidDeliveryBody(true))).andExpect(status().isOk());
+        mvc.perform(post("/api/batches/"+batch.id()+"/hatch-count").with(user(new AdminPrincipal(owner))).with(csrf()).contentType("application/json").content("{\"expectedCount\":60,\"count\":61}")).andExpect(status().isConflict());
+    }
     @Test void day19PlacementIsIndependentAndStopsReminder() throws Exception {
         var before=service.dashboard().reminders().stream().filter(r->r.batchId().equals(batch.id())&&r.action().equals("PLACE_DOWN")).findFirst().orElseThrow();
         assertEquals(start.plusDays(19),before.dueDate());

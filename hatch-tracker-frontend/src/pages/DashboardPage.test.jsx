@@ -18,6 +18,13 @@ describe("Live dashboard",()=>{
    renderPage();
    expect(await screen.findByRole("link",{name:/Day 19 — Place veined eggs down/})).toHaveAttribute("href","/customers/1/batches/2?action=PLACE_DOWN");
  });
+ it("differentiates whole reminder cards by action",async()=>{
+   getDashboard.mockResolvedValue({...snapshot,reminders:["CANDLE","HATCH","DELIVER"].map((action,index)=>({...snapshot.reminders[0],action,batchId:10+index}))});
+   renderPage();
+   expect(await screen.findByRole("link",{name:/Day 10 — Candling/})).toHaveClass("bg-amber-50");
+   expect(screen.getByRole("link",{name:/Day 19\+ — Hatching/})).toHaveClass("bg-sky-50");
+   expect(screen.getByRole("link",{name:/Deliver chicks/})).toHaveClass("bg-violet-50");
+ });
  it("does not show payment overview",async()=>{renderPage();await screen.findByRole("progressbar");expect(screen.queryByText(/payment overview/i)).not.toBeInTheDocument();});
  it("shows API error",async()=>{getDashboard.mockRejectedValue(new Error("Unavailable"));renderPage();expect(await screen.findByRole("alert")).toHaveTextContent("Unavailable");});
 });
