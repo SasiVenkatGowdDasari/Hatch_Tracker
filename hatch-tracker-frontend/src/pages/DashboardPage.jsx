@@ -6,8 +6,15 @@ import { Egg, Users, Layers, CalendarDays, RefreshCw, Truck, Clock, Flashlight, 
 
 import { getDashboard } from "../services/businessService";
 
-const labels={CANDLE:"Day 10 — Candling",PLACE_DOWN:"Day 19 — Place veined eggs down",HATCH:"Day 21 — Hatching",CLEAR:"Confirm physical clearance",DELIVER:"Deliver chicks"};
+const labels={CANDLE:"Day 10 — Candling",PLACE_DOWN:"Day 19 — Place veined eggs down",HATCH:"Day 19+ — Hatching",CLEAR:"Confirm physical clearance",DELIVER:"Deliver chicks"};
 const units={CANDLE:"eggs",PLACE_DOWN:"veined eggs",HATCH:"veined eggs",CLEAR:"hatched chicks",DELIVER:"chicks"};
+const reminderColors={
+ CANDLE:["border-amber-300 bg-amber-50","bg-amber-100 text-amber-900","border-amber-200 bg-amber-100 text-amber-900 group-hover:bg-amber-200"],
+ PLACE_DOWN:["border-teal-300 bg-teal-50","bg-teal-100 text-teal-900","border-teal-200 bg-teal-100 text-teal-900 group-hover:bg-teal-200"],
+ HATCH:["border-sky-300 bg-sky-50","bg-sky-100 text-sky-900","border-sky-200 bg-sky-100 text-sky-900 group-hover:bg-sky-200"],
+ CLEAR:["border-violet-300 bg-violet-50","bg-violet-100 text-violet-900","border-violet-200 bg-violet-100 text-violet-900 group-hover:bg-violet-200"],
+ DELIVER:["border-violet-300 bg-violet-50","bg-violet-100 text-violet-900","border-violet-200 bg-violet-100 text-violet-900 group-hover:bg-violet-200"]
+};
 const panel="rounded-2xl border border-emerald-100 bg-white p-4 shadow-sm";
 export default function DashboardPage(){
 
@@ -48,12 +55,13 @@ export default function DashboardPage(){
       {!tasks.length&&<p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-500">No {timing==="TODAY"?"tasks due today":timing.toLowerCase()+" tasks"}.</p>}
       <div className="grid gap-3 md:grid-cols-2">{tasks.map(r=>{
         const Icon=({CANDLE:Flashlight,PLACE_DOWN:Layers,HATCH:Egg,CLEAR:Layers,DELIVER:Truck})[r.action]||CalendarDays;
+        const [surface,accent,cta]=reminderColors[r.action]??reminderColors.HATCH;
         const late=Math.max(0,Math.round((Date.parse(data.today)-Date.parse(r.dueDate))/86400000));
         const date=new Date(r.dueDate+"T00:00:00Z").toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric",timeZone:"UTC"});
-        return <OriginLink key={`${r.batchId}-${r.action}`} to={`/customers/${r.customer.id}/batches/${r.batchId}?action=${r.action}`} className="group block min-w-0 rounded-2xl border border-emerald-100 bg-gradient-to-br from-white to-emerald-50/50 p-3 shadow-sm transition duration-200 hover:border-emerald-300 hover:shadow-md focus-visible:outline-2 focus-visible:outline-emerald-600 active:scale-[0.99] motion-reduce:transition-none">
-          <div className="flex items-start gap-3"><span className={`shrink-0 rounded-xl p-3 ${r.action==="CANDLE"?"bg-amber-50 text-amber-700":r.action==="CLEAR"?"bg-blue-50 text-blue-700":r.action==="DELIVER"?"bg-violet-50 text-violet-700":"bg-emerald-100 text-emerald-800"}`}><Icon size={20}/></span><div className="min-w-0 flex-1"><strong className="block text-sm text-slate-900">{labels[r.action]}</strong><p className="mt-1 text-xs text-slate-600">Due {date}</p>{timing==="OVERDUE"&&<span className="mt-1 inline-block rounded-full bg-red-50 px-2 py-1 text-xs font-medium text-red-700">{Number.isFinite(late)&&late>0?`${late} days late`:"Overdue"}</span>}</div></div>
-          <div className="my-3 flex items-center gap-2 border-y border-emerald-100 py-3"><UserRound size={20} className="shrink-0 text-emerald-700"/><div className="min-w-0 flex-1"><p className="break-words font-semibold">{r.customer.name}</p><p className="break-words text-xs text-slate-600">{r.customer.village} · {r.customer.phoneNumber}</p></div><div className="shrink-0 rounded-xl bg-emerald-50 px-2 py-2 text-center text-emerald-900"><strong className="block text-lg">{r.count}</strong><span className="block text-xs">{units[r.action]}</span></div></div>
-          <p className="mb-3 break-all text-xs text-slate-600">{r.batchCode}</p><span className="flex items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-sm font-semibold text-emerald-800 transition group-hover:bg-emerald-100">Open batch <ArrowRight size={16}/></span>
+        return <OriginLink key={`${r.batchId}-${r.action}`} to={`/customers/${r.customer.id}/batches/${r.batchId}?action=${r.action}`} className={`group block min-w-0 rounded-2xl border-l-4 border p-3 shadow-sm transition duration-200 hover:shadow-md focus-visible:outline-2 focus-visible:outline-emerald-600 active:scale-[0.99] motion-reduce:transition-none ${surface}`}>
+          <div className="flex items-start gap-3"><span className={`shrink-0 rounded-xl p-3 ${accent}`}><Icon size={20}/></span><div className="min-w-0 flex-1"><strong className="block text-sm text-slate-900">{labels[r.action]}</strong><p className="mt-1 text-xs text-slate-600">Due {date}</p>{timing==="OVERDUE"&&<span className="mt-1 inline-block rounded-full bg-red-50 px-2 py-1 text-xs font-medium text-red-700">{Number.isFinite(late)&&late>0?`${late} days late`:"Overdue"}</span>}</div></div>
+          <div className="my-3 flex items-center gap-2 border-y border-slate-200 py-3"><UserRound size={20} className="shrink-0 text-emerald-700"/><div className="min-w-0 flex-1"><p className="break-words font-semibold">{r.customer.name}</p><p className="break-words text-xs text-slate-600">{r.customer.village} · {r.customer.phoneNumber}</p></div><div className={`shrink-0 rounded-xl px-2 py-2 text-center ${accent}`}><strong className="block text-lg">{r.count}</strong><span className="block text-xs">{units[r.action]}</span></div></div>
+          <p className="mb-3 break-all text-xs text-slate-600">{r.batchCode}</p><span className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-sm font-semibold transition ${cta}`}>Open batch <ArrowRight size={16}/></span>
         </OriginLink>;
       })}</div>
     </section>;

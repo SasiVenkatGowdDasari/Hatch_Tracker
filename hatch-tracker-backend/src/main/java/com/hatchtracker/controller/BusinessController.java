@@ -48,6 +48,8 @@ public class BusinessController {
     @PostMapping("/batches/{id}/date-correction") public Object correctDates(@PathVariable Long id,@Valid @RequestBody DateCorrection input){return service.correctDates(id,input);}
     public record CandlingCorrection(@NotNull @Min(0) @Max(2000) Integer expectedVeinedEggs,@NotNull @Min(0) @Max(2000) Integer veinedEggs,@NotBlank @Size(max=500) String reason, @AssertTrue boolean confirmed) {}
     @PostMapping("/batches/{id}/candling-correction") public Object correctCandling(@PathVariable Long id,@Valid @RequestBody CandlingCorrection input){return service.correctCandling(id,input);}
+    public record HatchCountInput(@Min(0) @Max(2000) Integer expectedCount,@NotNull @Min(0) @Max(2000) Integer count) {}
+    @PostMapping("/batches/{id}/hatch-count") public Object updateHatchCount(@PathVariable Long id,@Valid @RequestBody HatchCountInput input){return service.updateHatchCount(id,input);}
     public record HatchCorrection(@NotNull @Min(0) @Max(2000) Integer expectedHatchedChicks,@NotNull @Min(0) @Max(2000) Integer hatchedChicks,@NotBlank @Size(max=500) String reason,@AssertTrue boolean confirmed) {}
     @PostMapping("/batches/{id}/hatch-correction") public Object correctHatch(@PathVariable Long id,@Valid @RequestBody HatchCorrection input){return service.correctHatch(id,input);}
     @GetMapping("/batches/{id}/hatch-audit") public Object hatchAudit(@PathVariable Long id){return service.hatchAudit(id);}
