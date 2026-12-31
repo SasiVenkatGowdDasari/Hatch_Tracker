@@ -1,0 +1,25 @@
+name: hatch reminder routing verification
+on:
+  push:
+    branches:
+      - fix/hatch-reminder-routing
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  frontend:
+    if: github.ref == 'refs/heads/fix/hatch-reminder-routing'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: hatch-tracker-frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run test
+      - run: npm run build
